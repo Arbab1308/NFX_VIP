@@ -495,3 +495,46 @@ test('lots drive rewards: CSV upload, re-upload replaces, claim, leaderboard, ma
   assert.equal(ok.ok, true);
   assert.equal(ctx.getHome(mTok).data.monthPoints, 105);
 });
+
+test('test accounts log in without OTP to the member portal only', () => {
+  const ctx = createGasContext();
+  const members = ctx.readTab_('Members');
+  const base = members[0];
+  members.push(Object.assign({}, base, { member_id: 'm-t1', email: 'test1.nfx@gmail.com', mt5_id: '550011', verified: true }));
+  members.push(Object.assign({}, base, { member_id: 'm-x', email: 'other@example.com', mt5_id: '550011', verified: true }));
+  ctx.writeTab_('Members', members);
+
+  // Listed pair: direct member session, no email sent
+  const sent = ctx.sentEmails.length;
+  const r = ctx.requestOtp('Test1.NFX@gmail.com', '550011');
+  assert.equal(r.data.directLogin, true);
+  assert.equal(r.data.role, 'member');
+  assert.equal(ctx.sentEmails.length, sent);
+  assert.equal(ctx.getHome(r.data.token).ok, true);
+  assert.equal(ctx.adminOverview(r.data.token).code, 'FORBIDDEN');
+
+  // Works again later (no expiry)
+  ctx.setNowMs(Date.parse('2027-06-01T10:00:00Z'));
+  assert.equal(ctx.requestOtp('test1.nfx@gmail.com', '550011').data.directLogin, true);
+
+  // Wrong MT5, or another email with the same MT5: normal OTP
+  ctx.setNowMs(Date.parse('2027-06-01T11:00:00Z'));
+  assert.equal(ctx.requestOtp('test1.nfx@gmail.com', '550022').data.directLogin, undefined);
+  ctx.setNowMs(Date.parse('2027-06-01T12:00:00Z'));
+  assert.equal(ctx.requestOtp('other@example.com', '550011').data.directLogin, undefined);
+
+  // Daily verification never removes the test account
+  ctx.setNowMs(Date.parse('2027-06-01T13:00:00Z'));
+  ctx.requestAdminOtp('admin@nitishfx.com');
+  const aTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6}/)[0]).data.token;
+  const pv = ctx.adminPreviewVerification(aTok, 'mt5_id\n9990001\n');
+  ctx.adminApplyVerification(aTok, pv.data.previewId, true);
+  assert.equal(ctx.toBool_(ctx.readTab_('Members').find(m => m.email === 'test1.nfx@gmail.com').verified), true);
+
+  // Blocked test account gets no bypass
+  const all = ctx.readTab_('Members');
+  all.find(m => m.email === 'test1.nfx@gmail.com').status = 'blocked';
+  ctx.writeTab_('Members', all);
+  ctx.setNowMs(Date.parse('2027-06-01T14:00:00Z'));
+  assert.equal(ctx.requestOtp('test1.nfx@gmail.com', '550011').data.directLogin, undefined);
+});
