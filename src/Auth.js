@@ -46,13 +46,8 @@ function issueOtp_(email, mt5Id, purpose) {
     return err_('RATE_LIMIT', 'Too many codes requested this hour. Try again later.');
   }
 
-  if (purpose === 'member' && !isKnownEmail_(clean)) {
-    const dayKey = 'unk:' + istDate_();
-    const dayCount = Number(cache.get(dayKey) || '0');
-    if (dayCount >= 100) {
-      return ok_({ message: 'We have emailed you a code. Check your inbox and spam folder.' });
-    }
-    cache.put(dayKey, String(dayCount + 1), 21600);
+  if (purpose === 'member' && !isKnownEmail_(clean) && !takeUnknownOtpSlot_()) {
+    return ok_({ message: 'We have emailed you a code. Check your inbox and spam folder.' });
   }
 
   const pepper = prop_('OTP_PEPPER');
@@ -75,12 +70,34 @@ function issueOtp_(email, mt5Id, purpose) {
   return ok_({ message: 'We have emailed you a code. Check your inbox and spam folder.' });
 }
 
+// Unknown emails share a daily cap, and always leave UNKNOWN_QUOTA_RESERVE_ sends for real members.
+const UNKNOWN_OTP_DAILY_CAP_ = 100;
+const UNKNOWN_QUOTA_RESERVE_ = 20;
+
+function takeUnknownOtpSlot_() {
+  if (MailApp.getRemainingDailyQuota() < UNKNOWN_QUOTA_RESERVE_) return false;
+  return withLock_(function () {
+    const props = PropertiesService.getScriptProperties();
+    const today = istDate_();
+    let state = {};
+    try { state = JSON.parse(props.getProperty('UNKNOWN_OTP_DAY') || '{}'); } catch (e) {}
+    const used = state.d === today ? Number(state.n) || 0 : 0;
+    if (used >= UNKNOWN_OTP_DAILY_CAP_) return false;
+    props.setProperty('UNKNOWN_OTP_DAY', JSON.stringify({ d: today, n: used + 1 }));
+    return true;
+  });
+}
+
 function createSession_(memberId, role, email, mt5Id, hours) {
   const pepper = prop_('OTP_PEPPER');
   const token = Utilities.getUuid() + '-' + Utilities.getUuid();
   const now = new Date();
   const exp = new Date(now.getTime() + (hours || 48) * 3600000);
   withLock_(function () {
+    const nowIso = istNow_(now);
+    const all = readTab_('Sessions');
+    const live = all.filter(function (r) { return String(r.expires_at) > nowIso; });
+    if (live.length < all.length) writeTab_('Sessions', live);
     appendRow_('Sessions', {
       token_hash: sha256_(token + pepper),
       member_id: memberId || '',
@@ -88,7 +105,7 @@ function createSession_(memberId, role, email, mt5Id, hours) {
       email: email,
       mt5_id: mt5Id || '',
       expires_at: istNow_(exp),
-      created_at: istNow_(now)
+      created_at: nowIso
     });
   });
   return token;
