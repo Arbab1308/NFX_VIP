@@ -64,8 +64,8 @@
         learned: 'FAKE Waiting for candle close prevented early entry.'
       };
     }),
-    lessons: [{ id: 'l1', title: longTitle, body: 'Clearly fake preview lesson.', link: 'https://example.com', completed: false, pointsEarned: 0, pointsValue: 25 }],
-    sessions: [{ id: 's1', title: 'FAKE TEST SESSION: Weekly Tape Reading', body: 'Live Q&A', link: 'https://example.com', startsAt: '2026-12-13T15:00:00+05:30', endsAt: '2026-12-13T23:59:00+05:30', state: 'live', pointsEarned: 0 }],
+    lessons: [{ id: 'l1', title: longTitle, body: 'Clearly fake preview lesson.', link: 'https://example.com', completed: false }],
+    sessions: [{ id: 's1', title: 'FAKE TEST SESSION: Weekly Tape Reading', body: 'Live Q&A', link: 'https://example.com', startsAt: '2026-12-13T15:00:00+05:30', endsAt: '2026-12-13T23:59:00+05:30', state: 'live' }],
     claims: [{ id: 'c1', monthKey: '2026-12', title: 'Reward A', status: 'pending', adminNote: '', memberEmail: 'fake1@example.com', memberName: 'FAKE Trader 1', mt5Id: '1000000' }],
     announcements: [{ id: 'a1', title: longTitle, body: 'Clearly fake preview announcement.', link: 'https://example.com', imageUrl: '', pinned: true, createdAt: '2026-12-01T10:00:00+05:30' }]
   };
@@ -108,11 +108,11 @@
           weekReviewDone: FAKE_STATE.weekReviewDone, entries: FAKE_STATE.entries
         });
       },
-      submitJournal: function () { FAKE_STATE.todayJournalDone = true; ok({ pointsEarned: 30 }); },
-      submitReview: function () { FAKE_STATE.weekReviewDone = true; ok({ pointsEarned: 25 }); },
+      submitJournal: function () { FAKE_STATE.todayJournalDone = true; ok({}); },
+      submitReview: function () { FAKE_STATE.weekReviewDone = true; ok({}); },
       getLearning: function () { ok({ lessons: FAKE_STATE.lessons, sessions: FAKE_STATE.sessions }); },
-      completeLesson: function () { FAKE_STATE.lessons[0].completed = true; FAKE_STATE.lessons[0].pointsEarned = 25; ok({ pointsEarned: 25 }); },
-      markAttendance: function () { FAKE_STATE.sessions[0].state = 'attended'; FAKE_STATE.sessions[0].pointsEarned = 30; ok({ pointsEarned: 30 }); },
+      completeLesson: function () { FAKE_STATE.lessons[0].completed = true; ok({}); },
+      markAttendance: function () { FAKE_STATE.sessions[0].state = 'attended'; ok({}); },
       getRewards: function () { ok({ currentMonthKey: '2026-12', prevMonthKey: '2026-11', prevClaimDeadline: '2026-12-07', claimable: FAKE_STATE.milestones.map(function (m) { return Object.assign({ monthKey: '2026-12' }, m); }), claims: FAKE_STATE.claims }); },
       claimReward: function () { ok({}); },
       getLeaderboard: function () {
@@ -169,7 +169,9 @@
       adminPublish: function () { ok({}); },
       adminDeleteContent: function () { ok({}); },
       adminUploadImage: function () { ok({ fileId: 'fake-img-1', url: '' }); },
-      adminGetRules: function () { ok({ milestones: FAKE_STATE.milestones.map(function (m) { return { id: m.id, title: m.title, points_required: m.pointsRequired, description: m.description, active: true }; }), levels: [{ name: 'Bronze', lifetime_points: 0 }], pointRules: [{ type: 'journal', points: 20, enabled: true }] }); },
+      adminPreviewLots: function () { ok({ previewId: 'p1', rowCount: 2, accountCount: 1, totalLots: 12.5, unknownIds: [], unknownCount: 0, accounts: [{ mt5Id: '9990001', name: 'FAKE TEST MEMBER', lots: 12.5 }], errors: [], errorCount: 0 }); },
+      adminApplyLots: function () { ok({ added: 2, updated: 0 }); },
+      adminGetRules: function () { ok({ milestones: FAKE_STATE.milestones.map(function (m) { return { id: m.id, title: m.title, points_required: m.pointsRequired, description: m.description, active: true }; }), levels: [{ name: 'Bronze', lifetime_points: 0 }] }); },
       adminSaveRules: function () { ok({ warning: '' }); },
       adminListClaims: function () { ok({ items: FAKE_STATE.claims }); },
       adminUpdateClaim: function (_, id, st, note) {
