@@ -187,7 +187,7 @@ function adminPreviewVerification(token, csvText, columnName) {
     knownMt5[id] = true;
     const isVer = toBool_(m.verified);
     if (isVer) currentlyVerifiedCount += 1;
-    const inFile = Boolean(idSet[id]);
+    const inFile = Boolean(idSet[id]) || isTestLogin_(m.email, id);
     if (inFile && !isVer) {
       newlyVerified.push({ memberId: m.member_id, name: m.name || m.email, mt5Id: id });
     } else if (!inFile && isVer) {
@@ -235,7 +235,7 @@ function adminApplyVerification(token, previewId, confirmedSecond) {
     let removed = 0;
 
     for (let i = 0; i < all.length; i++) {
-      const inFile = Boolean(data.idSet[String(all[i].mt5_id || '')]);
+      const inFile = Boolean(data.idSet[String(all[i].mt5_id || '')]) || isTestLogin_(all[i].email, all[i].mt5_id);
       const wasVer = toBool_(all[i].verified);
       if (inFile && !wasVer) {
         all[i].verified = true;

@@ -248,6 +248,11 @@
       const args = App.purpose === 'admin' ? [email] : [email, mt5];
       callApi(fn, args, function (data) {
         setBusy(btn, false, STRINGS.sendingCode, idleLabel);
+        if (data.directLogin && data.token) {
+          saveSession(data.token, data.role);
+          routeAfterAuth(data.role, data.mt5Id);
+          return;
+        }
         step1.classList.add('hidden');
         step2.classList.remove('hidden');
         setText(el('otp-sent-msg'), data.message);

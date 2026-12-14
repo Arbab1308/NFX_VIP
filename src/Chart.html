@@ -10,12 +10,12 @@
       return Math.max(mx, Number(m.pointsRequired) || 0);
     }, 0);
     const maxTotal = series.reduce(function (mx, p) {
-      return p.totalPoints !== null ? Math.max(mx, p.totalPoints) : mx;
+      return p.totalPoints != null ? Math.max(mx, p.totalPoints) : mx;
     }, 0);
     const topMax = Math.max(100, maxMilestone, maxTotal) * 1.1;
 
     const maxDayPts = series.reduce(function (mx, p) {
-      return p.dayPoints !== null ? Math.max(mx, p.dayPoints) : mx;
+      return p.dayPoints != null ? Math.max(mx, p.dayPoints) : mx;
     }, 0);
     const barMax = Math.max(1, maxDayPts);
 
@@ -95,7 +95,7 @@
     // Cumulative line
     const pts = [];
     series.forEach(function (p, i) {
-      if (p.totalPoints !== null) pts.push(xFor(i).toFixed(1) + ',' + yTop(p.totalPoints).toFixed(1));
+      if (p.totalPoints != null) pts.push(xFor(i).toFixed(1) + ',' + yTop(p.totalPoints).toFixed(1));
     });
     if (pts.length >= 1) {
       const poly = document.createElementNS(ns, 'polyline');
@@ -142,7 +142,7 @@
 
     series.forEach(function (p, i) {
       const cx = xFor(i);
-      if (p.dayPoints !== null && p.dayPoints > 0) {
+      if (p.dayPoints != null && p.dayPoints > 0) {
         const bh = Math.max(2, (p.dayPoints / barMax) * botH);
         const rect = document.createElementNS(ns, 'rect');
         rect.setAttribute('x', (cx - barW / 2).toFixed(1));
