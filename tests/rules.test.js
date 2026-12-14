@@ -175,7 +175,8 @@ test('duplicate journal blocked and removed MT5 ID loses access immediately', ()
   };
   const r1 = ctx.submitJournal(tok, entry);
   assert.equal(r1.ok, true);
-  assert.equal(r1.data.pointsEarned, 30);
+  // Journals never add lots: rewards come only from lots traded
+  assert.equal(ctx.getHome(tok).data.monthPoints, 0);
 
   const r2 = ctx.submitJournal(tok, entry);
   assert.equal(r2.ok, false);
@@ -427,4 +428,70 @@ test('unknown-email OTP cap lasts the whole IST day and keeps quota for members'
   assert.equal(low.sentEmails.length, 0);
   low.requestOtp('admin@nitishfx.com', '9990001');
   assert.equal(low.sentEmails.length, 1);
+});
+
+test('lots drive rewards: CSV upload, re-upload replaces, claim, leaderboard, manual adjust, CRM webhook', () => {
+  const ctx = createGasContext();
+  ctx.requestOtp('admin@nitishfx.com', '9990001');
+  const mTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6}/)[0]).data.token;
+  ctx.setNowMs(Date.parse('2026-12-13T10:02:00Z'));
+  ctx.requestAdminOtp('admin@nitishfx.com');
+  const aTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6}/)[0]).data.token;
+
+  // Missing columns and bad rows are reported
+  assert.equal(ctx.adminPreviewLots(aTok, 'foo,bar\n1,2').code, 'MISSING_COLUMNS');
+
+  // Two rows for the same account and day are added up; DD/MM/YYYY is accepted; unknown IDs are kept
+  const csv = 'MT5 Login,Trade Date,Volume (lots)\n9990001,2026-12-10,40.5\n9990001,10/12/2026,9.5\n9990001,2026-12-11,30\n7777777,2026-12-11,5\nabc,2026-12-11,1\n';
+  const pv = ctx.adminPreviewLots(aTok, csv);
+  assert.equal(pv.ok, true);
+  assert.equal(pv.data.rowCount, 3);
+  assert.equal(pv.data.totalLots, 85);
+  assert.equal(pv.data.unknownCount, 1);
+  assert.equal(pv.data.errorCount, 1);
+  assert.equal(ctx.adminApplyLots(aTok, pv.data.previewId).data.added, 3);
+
+  let home = ctx.getHome(mTok).data;
+  assert.equal(home.monthPoints, 80);
+  assert.equal(home.milestones[0].remaining, 20);
+  assert.equal(ctx.claimReward(mTok, '2026-12', 'm-100').code, 'NOT_ENOUGH_POINTS');
+
+  // Re-uploading the same day replaces it instead of doubling
+  const pv2 = ctx.adminPreviewLots(aTok, 'mt5_id,date,lots\n9990001,2026-12-11,50.25\n');
+  const ap2 = ctx.adminApplyLots(aTok, pv2.data.previewId).data;
+  assert.equal(ap2.updated, 1);
+  assert.equal(ap2.added, 0);
+  home = ctx.getHome(mTok).data;
+  assert.equal(home.monthPoints, 100.25);
+  assert.equal(ctx.claimReward(mTok, '2026-12', 'm-100').ok, true);
+
+  // Leaderboard ranks by lots
+  ctx.updateProfile(mTok, 'Trader', true, '+91 9876543210', 'XM');
+  assert.equal(ctx.getLeaderboard(mTok).data.rows[0].lots, 100.25);
+
+  // Manual adjustment counts, and stops counting once revoked
+  const memId = ctx.readTab_('Members')[0].member_id;
+  ctx.adminAddPoints(aTok, memId, -0.25, 'Correction');
+  assert.equal(ctx.getHome(mTok).data.monthPoints, 100);
+  const adj = ctx.adminListActivity(aTok).data.items[0];
+  ctx.adminRevokeActivity(aTok, adj.id, 'Undo');
+  assert.equal(ctx.getHome(mTok).data.monthPoints, 100.25);
+
+  // Lesson completion gives no lots
+  const les = ctx.adminSaveContent(aTok, { kind: 'lesson', title: 'Risk 101', body: 'b', link: 'https://example.com', published: true });
+  assert.equal(les.ok, true);
+  const lessonId = ctx.readTab_('Content').find(c => c.kind === 'lesson').id;
+  assert.equal(ctx.completeLesson(mTok, lessonId, 'Never risk more than one percent on a single trade.').ok, true);
+  assert.equal(ctx.getHome(mTok).data.monthPoints, 100.25);
+
+  // CRM webhook: wrong secret refused, valid rows upserted
+  ctx.ContentService = { createTextOutput: (t) => ({ text: t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } };
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'Code.js'), 'utf8'), ctx);
+  const post = (body) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).text);
+  assert.equal(post({ secret: 'nope', rows: [] }).code, 'UNAUTHORIZED');
+  const secret = ctx.props.get('WEBHOOK_SECRET');
+  assert.equal(post({ secret, rows: [{ mt5_id: '9990001', date: '2026-12-12', lots: 'x' }] }).code, 'INVALID_ROWS');
+  const ok = post({ secret, rows: [{ mt5_id: '9990001', date: '2026-12-12', lots: 4.75 }] });
+  assert.equal(ok.ok, true);
+  assert.equal(ctx.getHome(mTok).data.monthPoints, 105);
 });
