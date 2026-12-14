@@ -52,6 +52,7 @@ function makeStressContext() {
       })
     },
     MailApp: { getRemainingDailyQuota: () => 100, sendEmail: () => {} },
+    GmailApp: { sendEmail: () => {} },
     UrlFetchApp: { fetch: () => ({ getResponseCode: () => 200 }) },
     Session: { getActiveUser: () => ({ getEmail: () => 'admin@nitishfx.com' }), getEffectiveUser: () => ({ getEmail: () => 'admin@nitishfx.com' }) },
     DriveApp: { createFolder: () => ({ getId: () => 'f1' }) }

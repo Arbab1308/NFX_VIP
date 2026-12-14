@@ -118,11 +118,21 @@
   }
 
   function startResendCountdown() {
-    // shortcut: Resend countdown disabled for testing, restore 60s timer before public launch
     const btn = el('btn-resend');
+    let sec = 60;
     clearInterval(App.countdownTimer);
-    btn.disabled = false;
-    setText(btn, STRINGS.resendCode);
+    btn.disabled = true;
+    setText(btn, STRINGS.resendCode + ' (' + sec + 's)');
+    App.countdownTimer = setInterval(function () {
+      sec -= 1;
+      if (sec <= 0) {
+        clearInterval(App.countdownTimer);
+        btn.disabled = false;
+        setText(btn, STRINGS.resendCode);
+      } else {
+        setText(btn, STRINGS.resendCode + ' (' + sec + 's)');
+      }
+    }, 1000);
   }
 
   function showLockedScreen(mt5Id) {

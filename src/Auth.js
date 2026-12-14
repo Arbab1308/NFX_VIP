@@ -35,7 +35,25 @@ function generateOtpCode_(pepper) {
 function issueOtp_(email, mt5Id, purpose) {
   const clean = email.trim().toLowerCase();
   const cache = CacheService.getScriptCache();
-  // shortcut: OTP cooldown and hourly rate limiters disabled for testing, re-enable before public launch
+  const coolKey = 'cool:' + clean;
+  if (cache.get(coolKey)) {
+    return err_('RATE_LIMIT', 'Please wait 60 seconds before requesting another code.');
+  }
+
+  const hrKey = 'hr:' + clean + ':' + Math.floor(Date.now() / 3600000);
+  const hrCount = Number(cache.get(hrKey) || '0');
+  if (hrCount >= 5) {
+    return err_('RATE_LIMIT', 'Too many codes requested this hour. Try again later.');
+  }
+
+  if (purpose === 'member' && !isKnownEmail_(clean)) {
+    const dayKey = 'unk:' + istDate_();
+    const dayCount = Number(cache.get(dayKey) || '0');
+    if (dayCount >= 100) {
+      return ok_({ message: 'We have emailed you a code. Check your inbox and spam folder.' });
+    }
+    cache.put(dayKey, String(dayCount + 1), 21600);
+  }
 
   const pepper = prop_('OTP_PEPPER');
   const code = generateOtpCode_(pepper);
@@ -52,24 +70,9 @@ function issueOtp_(email, mt5Id, purpose) {
   }
 
   cache.put('otp:' + clean, JSON.stringify(payload), 300);
+  cache.put(coolKey, '1', 60);
+  cache.put(hrKey, String(hrCount + 1), 3600);
   return ok_({ message: 'We have emailed you a code. Check your inbox and spam folder.' });
-}
-
-function findActiveMemberSession_(email, mt5Id) {
-  const clean = String(email || '').trim().toLowerCase();
-  const mt5 = String(mt5Id || '').trim();
-  const nowIso = istNow_();
-  const sessions = readTab_('Sessions');
-  for (let i = sessions.length - 1; i >= 0; i--) {
-    const s = sessions[i];
-    if (s.role === 'member' &&
-      String(s.email || '').toLowerCase() === clean &&
-      String(s.mt5_id || '') === mt5 &&
-      String(s.expires_at) > nowIso) {
-      return s;
-    }
-  }
-  return null;
 }
 
 function createSession_(memberId, role, email, mt5Id, hours) {
@@ -94,19 +97,7 @@ function createSession_(memberId, role, email, mt5Id, hours) {
 function requestOtp(email, mt5Id) {
   if (!isValidEmail_(email)) return err_('INVALID_EMAIL', 'Enter a valid email address.');
   if (!isValidMt5_(mt5Id)) return err_('INVALID_MT5', 'MT5 ID is digits only (5 to 12 digits).');
-  const clean = email.trim().toLowerCase();
-  const mt5 = mt5Id.trim();
-
-  // shortcut: 48h server-side OTP-free re-login for verified members with an active 48h session; restrict to device-token-only before public launch
-  const match = readTab_('Members').find(function (m) {
-    return String(m.email || '').toLowerCase() === clean && String(m.mt5_id || '') === mt5;
-  });
-  if (match && match.status === 'active' && toBool_(match.verified) && findActiveMemberSession_(clean, mt5)) {
-    const token = createSession_(match.member_id, 'member', clean, mt5, 48);
-    return ok_({ directLogin: true, token: token, role: 'member', mt5Id: mt5 });
-  }
-
-  return issueOtp_(email, mt5, 'member');
+  return issueOtp_(email, mt5Id.trim(), 'member');
 }
 
 function requestAdminOtp(email) {

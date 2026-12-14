@@ -96,6 +96,9 @@ function createGasContext(options = {}) {
       getRemainingDailyQuota: () => options.quota ?? 100,
       sendEmail: (to, subject, body) => sentEmails.push({ to, subject, body })
     },
+    GmailApp: {
+      sendEmail: (to, subject, body) => sentEmails.push({ to, subject, body })
+    },
     UrlFetchApp: { fetch: () => ({ getResponseCode: () => 200 }) },
     Session: {
       getActiveUser: () => ({ getEmail: () => options.activeEmail ?? 'admin@nitishfx.com' }),
@@ -214,6 +217,7 @@ test('security: anonymous setupProject refused, member calling admin refused, ad
 
 test('import & daily verification: no duplicates, empty rejected, >30% removal requires second confirm', () => {
   const ctx = createGasContext();
+  ctx.setNowMs(Date.parse('2026-12-13T10:02:00Z'));
   ctx.requestAdminOtp('admin@nitishfx.com');
   const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
   const admTok = ctx.verifyOtp('admin@nitishfx.com', code).data.token;
@@ -252,33 +256,44 @@ test('import & daily verification: no duplicates, empty rejected, >30% removal r
   assert.equal(applied.data.removed, 2);
 });
 
-test('48h OTP-free re-login, anonymized leaderboard (last 2 digits), and claim approve/decline rules', () => {
+test('every login requires OTP, rate limits (60s/5hr) enforced, anonymized leaderboard, and claim approve/decline', () => {
   const ctx = createGasContext();
   ctx.requestOtp('admin@nitishfx.com', '9990001');
   const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
   const v = ctx.verifyOtp('admin@nitishfx.com', code);
   assert.equal(v.ok, true);
 
-  // Within 48 hours: requestOtp grants directLogin without sending email
+  // Immediate re-request hits 60s cooldown (and NEVER returns directLogin)
+  const cool = ctx.requestOtp('admin@nitishfx.com', '9990001');
+  assert.equal(cool.ok, false);
+  assert.equal(cool.code, 'RATE_LIMIT');
+
+  // After 61s, requestOtp still requires a real OTP (no directLogin bypass)
+  ctx.setNowMs(Date.parse('2026-12-13T10:01:05Z'));
   const prevEmails = ctx.sentEmails.length;
-  const direct = ctx.requestOtp('admin@nitishfx.com', '9990001');
-  assert.equal(direct.ok, true);
-  assert.equal(direct.data.directLogin, true);
-  assert.equal(ctx.sentEmails.length, prevEmails);
+  const req2 = ctx.requestOtp('admin@nitishfx.com', '9990001');
+  assert.equal(req2.ok, true);
+  assert.notEqual(req2.data.directLogin, true);
+  assert.equal(ctx.sentEmails.length, prevEmails + 1);
+  const code2 = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const v2 = ctx.verifyOtp('admin@nitishfx.com', code2);
+  assert.equal(v2.ok, true);
+  const tok = v2.data.token;
 
   // Leaderboard anonymizes name and masks MT5 ID to last 2 digits
-  ctx.updateProfile(direct.data.token, 'Secret Real Name', true);
-  const lb = ctx.getLeaderboard(direct.data.token);
+  ctx.updateProfile(tok, 'Secret Real Name', true);
+  const lb = ctx.getLeaderboard(tok);
   assert.equal(lb.ok, true);
   assert.equal(lb.data.rows[0].displayName, 'NFX VIP Member 1');
   assert.equal(lb.data.rows[0].mt5Masked, '••••••01');
 
   // Admin approve requires no reason; decline requires reason
+  ctx.setNowMs(Date.parse('2026-12-13T10:03:00Z'));
   ctx.requestAdminOtp('admin@nitishfx.com');
   const aCode = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
   const aTok = ctx.verifyOtp('admin@nitishfx.com', aCode).data.token;
   ctx.adminAddPoints(aTok, ctx.readTab_('Members')[0].member_id, 120, 'Test lots');
-  const cl = ctx.claimReward(direct.data.token, '2026-12', 'm-100');
+  const cl = ctx.claimReward(tok, '2026-12', 'm-100');
   assert.equal(cl.ok, true);
   const badDec = ctx.adminUpdateClaim(aTok, cl.data.claim.id, 'rejected', '');
   assert.equal(badDec.ok, false);
@@ -286,11 +301,19 @@ test('48h OTP-free re-login, anonymized leaderboard (last 2 digits), and claim a
   const goodApp = ctx.adminUpdateClaim(aTok, cl.data.claim.id, 'approved', '');
   assert.equal(goodApp.ok, true);
 
-  // After 48h + 1s: directLogin expires and OTP email is required again
-  ctx.setNowMs(Date.parse('2026-12-13T10:00:00Z') + 48 * 3600000 + 1000);
-  const after48 = ctx.requestOtp('admin@nitishfx.com', '9990001');
-  assert.equal(after48.ok, true);
-  assert.notEqual(after48.data.directLogin, true);
+  // 5 sends per hour limit enforced
+  for (let i = 0; i < 3; i++) {
+    ctx.setNowMs(Date.parse('2026-12-13T10:05:00Z') + i * 65000);
+    assert.equal(ctx.requestOtp('rate@example.com', '123456').ok, true);
+  }
+  for (let i = 3; i < 5; i++) {
+    ctx.setNowMs(Date.parse('2026-12-13T10:05:00Z') + i * 65000);
+    assert.equal(ctx.requestOtp('rate@example.com', '123456').ok, true);
+  }
+  ctx.setNowMs(Date.parse('2026-12-13T10:05:00Z') + 5 * 65000);
+  const hrLimit = ctx.requestOtp('rate@example.com', '123456');
+  assert.equal(hrLimit.ok, false);
+  assert.equal(hrLimit.code, 'RATE_LIMIT');
 });
 
 test('first-time profile onboarding (phone + broker) and admin-published bonus display', () => {
@@ -306,6 +329,7 @@ test('first-time profile onboarding (phone + broker) and admin-published bonus d
   const up = ctx.updateProfile(mTok, 'Trader One', true, '+91 9876543210', 'Exness');
   assert.equal(up.ok, true);
 
+  ctx.setNowMs(Date.parse('2026-12-13T10:02:00Z'));
   ctx.requestAdminOtp('admin@nitishfx.com');
   const aTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6}/)[0]).data.token;
   const saved = ctx.adminSaveContent(aTok, {
