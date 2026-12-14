@@ -20,7 +20,7 @@ function sendOtpEmail_(toEmail, code) {
   const opts = { name: 'NFX | VIP 2.0' };
   if (replyTo) opts.replyTo = replyTo;
   try {
-    MailApp.sendEmail(toEmail, subject, body, opts);
+    GmailApp.sendEmail(toEmail, subject, body, opts);
     return true;
   } catch (e) {
     logEmailError_('otp', toEmail, e);
@@ -37,7 +37,7 @@ function sendClaimEmail_(toEmail, title, status, note) {
   const body = 'Your reward claim for "' + title + '" is now: ' + status + '.' +
     (note ? '\n\nNote from admin: ' + note : '');
   try {
-    MailApp.sendEmail(toEmail, subject, body);
+    GmailApp.sendEmail(toEmail, subject, body);
     return true;
   } catch (e) {
     logEmailError_('claim', toEmail, e);
