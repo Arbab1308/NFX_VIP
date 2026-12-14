@@ -1,0 +1,8 @@
+.clasp.json
+.clasprc.json
+node_modules/
+.venv/
+preview/out/
+__pycache__/
+*.pyc
+.DS_Store

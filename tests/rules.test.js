@@ -1,0 +1,344 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
+
+function createGasContext(options = {}) {
+  const tables = {};
+  const cache = new Map();
+  const sentEmails = [];
+  let uuidCounter = 0;
+  let nowMs = options.nowMs || Date.parse('2026-12-13T10:00:00Z'); // 15:30 IST
+
+  const props = new Map(Object.entries({
+    SHEET_ID: 'mock-sheet',
+    OTP_PEPPER: 'test-pepper-123',
+    ADMIN_EMAILS: 'admin@nitishfx.com',
+    SUPPORT_CONTACT: 'https://t.me/NitishFxEliteXBot'
+  }));
+
+  function makeSheet(name) {
+    if (!tables[name]) tables[name] = [];
+    const rows = tables[name];
+    return {
+      getLastRow: () => rows.length,
+      getRange: (r, c, nr, nc) => ({
+        setNumberFormat: () => {},
+        getValues: () => rows.slice(r - 1, r - 1 + nr).map(row => row.slice(c - 1, c - 1 + nc)),
+        setValues: (vals) => {
+          for (let i = 0; i < vals.length; i++) rows[r - 1 + i] = vals[i].slice();
+        }
+      }),
+      clearContents: () => { rows.length = 0; },
+      setFrozenRows: () => {}
+    };
+  }
+
+  const ctx = {
+    console,
+    Date: class extends Date {
+      constructor(...a) { super(a.length ? a[0] : nowMs); }
+      static now() { return nowMs; }
+    },
+    setNowMs: (ms) => { nowMs = ms; },
+    tables,
+    sentEmails,
+    props,
+    Utilities: {
+      getUuid: () => 'uuid-' + (++uuidCounter) + '-' + crypto.randomUUID(),
+      DigestAlgorithm: { SHA_256: 'SHA_256' },
+      Charset: { UTF_8: 'UTF_8' },
+      computeDigest: (_alg, text) => Array.from(crypto.createHash('sha256').update(String(text)).digest()),
+      formatDate: (d, tz, fmt) => {
+        const ms = (d instanceof Date ? d.getTime() : nowMs) + (tz === 'Asia/Kolkata' ? 19800000 : 0);
+        const dt = new Date(ms);
+        const pad = (n) => (n < 10 ? '0' + n : String(n));
+        const y = dt.getUTCFullYear(), m = pad(dt.getUTCMonth() + 1), day = pad(dt.getUTCDate());
+        const hh = pad(dt.getUTCHours()), mm = pad(dt.getUTCMinutes()), ss = pad(dt.getUTCSeconds());
+        if (fmt === 'yyyy-MM-dd') return `${y}-${m}-${day}`;
+        if (fmt === 'yyyy-MM') return `${y}-${m}`;
+        if (fmt === 'MMMM yyyy') return dt.toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+        return `${y}-${m}-${day}T${hh}:${mm}:${ss}+05:30`;
+      }
+    },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => props.get(k) ?? null,
+        setProperty: (k, v) => props.set(k, String(v))
+      })
+    },
+    SpreadsheetApp: {
+      openById: () => ({
+        getSheetByName: (n) => makeSheet(n),
+        insertSheet: (n) => makeSheet(n),
+        getSheets: () => Object.keys(tables).map(makeSheet),
+        deleteSheet: () => {}
+      })
+    },
+    LockService: {
+      getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} })
+    },
+    CacheService: {
+      getScriptCache: () => ({
+        get: (k) => {
+          const item = cache.get(k);
+          if (!item) return null;
+          if (nowMs >= item.exp) { cache.delete(k); return null; }
+          return item.val;
+        },
+        put: (k, v, ttl = 21600) => cache.set(k, { val: String(v), exp: nowMs + ttl * 1000 }),
+        remove: (k) => cache.delete(k)
+      })
+    },
+    MailApp: {
+      getRemainingDailyQuota: () => options.quota ?? 100,
+      sendEmail: (to, subject, body) => sentEmails.push({ to, subject, body })
+    },
+    UrlFetchApp: { fetch: () => ({ getResponseCode: () => 200 }) },
+    Session: {
+      getActiveUser: () => ({ getEmail: () => options.activeEmail ?? 'admin@nitishfx.com' }),
+      getEffectiveUser: () => ({ getEmail: () => 'admin@nitishfx.com' })
+    },
+    DriveApp: { createFolder: () => ({ getId: () => 'folder-1' }) }
+  };
+
+  vm.createContext(ctx);
+  for (const file of ['Db.js', 'Notify.js', 'Setup.js', 'Auth.js', 'Points.js', 'Member.js', 'Admin.js', 'Import.js']) {
+    const code = fs.readFileSync(path.join(__dirname, '..', 'src', file), 'utf8');
+    vm.runInContext(code, ctx, { filename: file });
+  }
+  ctx.setupProject();
+  return ctx;
+}
+
+test('formula escaping neutralizes =, +, -, @ on write and restores on read', () => {
+  const ctx = createGasContext();
+  assert.equal(ctx.escapeFormula_('=SUM(A1)'), "'=SUM(A1)");
+  assert.equal(ctx.escapeFormula_('+123'), "'+123");
+  assert.equal(ctx.escapeFormula_('-123'), "'-123");
+  assert.equal(ctx.escapeFormula_('@user'), "'@user");
+  assert.equal(ctx.unescapeFormula_("'=SUM(A1)"), '=SUM(A1)');
+});
+
+test('IST month edge at 23:59 and 00:00 + Mon/Sun week edge', () => {
+  const ctx = createGasContext();
+  // 2026-12-31 23:59 IST = 2026-12-31T18:29:00Z
+  assert.equal(ctx.istDate_(new Date('2026-12-31T18:29:00Z')), '2026-12-31');
+  assert.equal(ctx.istMonth_(new Date('2026-12-31T18:29:00Z')), '2026-12');
+  // 2027-01-01 00:00 IST = 2026-12-31T18:30:00Z
+  assert.equal(ctx.istDate_(new Date('2026-12-31T18:30:00Z')), '2027-01-01');
+  assert.equal(ctx.istMonth_(new Date('2026-12-31T18:30:00Z')), '2027-01');
+  // Sunday 2026-12-13 belongs to week starting Monday 2026-12-07
+  assert.equal(ctx.istWeekKey_(new Date('2026-12-13T10:00:00Z')), '2026-12-07');
+  // Monday 2026-12-14 starts new week 2026-12-14
+  assert.equal(ctx.istWeekKey_(new Date('2026-12-14T10:00:00Z')), '2026-12-14');
+});
+
+test('OTP expiry, 6th wrong try, pending isolation, and admin-only purpose', () => {
+  const ctx = createGasContext();
+  // Member OTP with wrong MT5 stays pending and cannot call getHome
+  ctx.requestOtp('admin@nitishfx.com', '1111111');
+  const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const v = ctx.verifyOtp('admin@nitishfx.com', code);
+  assert.equal(v.ok, true);
+  assert.equal(v.data.role, 'pending');
+  const homeRes = ctx.getHome(v.data.token);
+  assert.equal(homeRes.ok, false);
+  assert.equal(homeRes.code, 'FORBIDDEN');
+
+  // 5 wrong tries locks out OTP
+  ctx.setNowMs(Date.parse('2026-12-13T10:05:00Z'));
+  ctx.requestOtp('admin@nitishfx.com', '9990001');
+  const realCode = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const bad = realCode === '000000' ? '000001' : '000000';
+  for (let i = 0; i < 4; i++) assert.equal(ctx.verifyOtp('admin@nitishfx.com', bad).code, 'WRONG_CODE');
+  assert.equal(ctx.verifyOtp('admin@nitishfx.com', bad).code, 'TOO_MANY_TRIES');
+  assert.equal(ctx.verifyOtp('admin@nitishfx.com', realCode).code, 'OTP_EXPIRED');
+});
+
+test('duplicate journal blocked and removed MT5 ID loses access immediately', () => {
+  const ctx = createGasContext();
+  ctx.requestOtp('admin@nitishfx.com', '9990001');
+  const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const tok = ctx.verifyOtp('admin@nitishfx.com', code).data.token;
+
+  const entry = {
+    traded: false,
+    setupOrReason: 'No valid setup appeared during London or New York session.',
+    followedPlan: true,
+    learned: 'Patience saved capital on a choppy range day.'
+  };
+  const r1 = ctx.submitJournal(tok, entry);
+  assert.equal(r1.ok, true);
+  assert.equal(r1.data.pointsEarned, 30);
+
+  const r2 = ctx.submitJournal(tok, entry);
+  assert.equal(r2.ok, false);
+  assert.equal(r2.code, 'DUPLICATE');
+
+  // Claim below threshold fails
+  const c1 = ctx.claimReward(tok, '2026-12', 'm-100');
+  assert.equal(c1.ok, false);
+  assert.equal(c1.code, 'NOT_ENOUGH_POINTS');
+
+  // Claim after 7th of next month fails (2026-11 claimed on 2026-12-08+)
+  const c2 = ctx.claimReward(tok, '2026-11', 'm-100');
+  assert.equal(c2.ok, false);
+  assert.equal(c2.code, 'CLAIM_CLOSED');
+
+  // Unverify member -> next API call returns LOCKED
+  const members = ctx.readTab_('Members');
+  members[0].verified = false;
+  ctx.writeTab_('Members', members);
+  const locked = ctx.getHome(tok);
+  assert.equal(locked.ok, false);
+  assert.equal(locked.code, 'LOCKED');
+});
+
+test('security: anonymous setupProject refused, member calling admin refused, admin-only via requestAdminOtp', () => {
+  const anonCtx = createGasContext({ activeEmail: '' });
+  const res = anonCtx.setupProject();
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'FORBIDDEN');
+
+  const ctx = createGasContext();
+  ctx.requestOtp('admin@nitishfx.com', '9990001');
+  const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const mTok = ctx.verifyOtp('admin@nitishfx.com', code).data.token;
+  const admRes = ctx.adminOverview(mTok);
+  assert.equal(admRes.ok, false);
+  assert.equal(admRes.code, 'FORBIDDEN');
+});
+
+test('import & daily verification: no duplicates, empty rejected, >30% removal requires second confirm', () => {
+  const ctx = createGasContext();
+  ctx.requestAdminOtp('admin@nitishfx.com');
+  const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const admTok = ctx.verifyOtp('admin@nitishfx.com', code).data.token;
+
+  const csv = 'email,mt5_id,name,telegram_username,status\n' +
+    'a@example.com,100001,Trader A,ta,active\n' +
+    'b@example.com,100002,Trader B,tb,active\n';
+
+  const p1 = ctx.adminPreviewImport(admTok, csv);
+  assert.equal(p1.ok, true);
+  assert.equal(p1.data.added.length, 2);
+  assert.equal(ctx.adminApplyImport(admTok, p1.data.previewId).ok, true);
+
+  // Importing same CSV twice creates zero duplicates
+  const p2 = ctx.adminPreviewImport(admTok, csv);
+  assert.equal(p2.data.added.length, 0);
+  assert.equal(p2.data.changed.length, 0);
+
+  // Empty verification file rejected
+  const emptyVer = ctx.adminPreviewVerification(admTok, 'mt5_id\n', 'mt5_id');
+  assert.equal(emptyVer.ok, false);
+  assert.equal(emptyVer.code, 'EMPTY_FILE');
+
+  // Verify all 3 members first, then upload file with only 1 -> >30% removal requires 2nd confirm
+  const verAll = ctx.adminPreviewVerification(admTok, 'mt5_id\n9990001\n100001\n100002\n', 'mt5_id');
+  assert.equal(ctx.adminApplyVerification(admTok, verAll.data.previewId, false).ok, true);
+
+  const verOne = ctx.adminPreviewVerification(admTok, 'mt5_id\n9990001\n', 'mt5_id');
+  assert.equal(verOne.data.requiresSecondConfirm, true);
+  assert.equal(verOne.data.willLoseAccess.length, 2);
+  const blocked = ctx.adminApplyVerification(admTok, verOne.data.previewId, false);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.code, 'CONFIRM_REQUIRED');
+  const applied = ctx.adminApplyVerification(admTok, verOne.data.previewId, true);
+  assert.equal(applied.ok, true);
+  assert.equal(applied.data.removed, 2);
+});
+
+test('48h OTP-free re-login, anonymized leaderboard (last 2 digits), and claim approve/decline rules', () => {
+  const ctx = createGasContext();
+  ctx.requestOtp('admin@nitishfx.com', '9990001');
+  const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const v = ctx.verifyOtp('admin@nitishfx.com', code);
+  assert.equal(v.ok, true);
+
+  // Within 48 hours: requestOtp grants directLogin without sending email
+  const prevEmails = ctx.sentEmails.length;
+  const direct = ctx.requestOtp('admin@nitishfx.com', '9990001');
+  assert.equal(direct.ok, true);
+  assert.equal(direct.data.directLogin, true);
+  assert.equal(ctx.sentEmails.length, prevEmails);
+
+  // Leaderboard anonymizes name and masks MT5 ID to last 2 digits
+  ctx.updateProfile(direct.data.token, 'Secret Real Name', true);
+  const lb = ctx.getLeaderboard(direct.data.token);
+  assert.equal(lb.ok, true);
+  assert.equal(lb.data.rows[0].displayName, 'NFX VIP Member 1');
+  assert.equal(lb.data.rows[0].mt5Masked, '••••••01');
+
+  // Admin approve requires no reason; decline requires reason
+  ctx.requestAdminOtp('admin@nitishfx.com');
+  const aCode = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const aTok = ctx.verifyOtp('admin@nitishfx.com', aCode).data.token;
+  ctx.adminAddPoints(aTok, ctx.readTab_('Members')[0].member_id, 120, 'Test lots');
+  const cl = ctx.claimReward(direct.data.token, '2026-12', 'm-100');
+  assert.equal(cl.ok, true);
+  const badDec = ctx.adminUpdateClaim(aTok, cl.data.claim.id, 'rejected', '');
+  assert.equal(badDec.ok, false);
+  assert.equal(badDec.code, 'NOTE_REQUIRED');
+  const goodApp = ctx.adminUpdateClaim(aTok, cl.data.claim.id, 'approved', '');
+  assert.equal(goodApp.ok, true);
+
+  // After 48h + 1s: directLogin expires and OTP email is required again
+  ctx.setNowMs(Date.parse('2026-12-13T10:00:00Z') + 48 * 3600000 + 1000);
+  const after48 = ctx.requestOtp('admin@nitishfx.com', '9990001');
+  assert.equal(after48.ok, true);
+  assert.notEqual(after48.data.directLogin, true);
+});
+
+test('first-time profile onboarding (phone + broker) and admin-published bonus display', () => {
+  const ctx = createGasContext();
+  ctx.requestOtp('admin@nitishfx.com', '9990001');
+  const mTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6}/)[0]).data.token;
+
+  const h1 = ctx.getHome(mTok);
+  assert.equal(h1.ok, true);
+  assert.equal(h1.data.member.needsProfileSetup, true);
+  assert.equal(h1.data.activeBonuses.length, 0);
+
+  const up = ctx.updateProfile(mTok, 'Trader One', true, '+91 9876543210', 'Exness');
+  assert.equal(up.ok, true);
+
+  ctx.requestAdminOtp('admin@nitishfx.com');
+  const aTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6}/)[0]).data.token;
+  const saved = ctx.adminSaveContent(aTok, {
+    kind: 'bonus', title: 'December Giveaway', body: 'Win 1-on-1 mentorship',
+    link: 'https://t.me/NitishFxEliteXBot', published: true, pinned: true
+  });
+  assert.equal(saved.ok, true);
+
+  const h2 = ctx.getHome(mTok);
+  assert.equal(h2.data.member.needsProfileSetup, false);
+  assert.equal(h2.data.member.phone, '+91 9876543210');
+  assert.equal(h2.data.member.broker, 'Exness');
+  assert.equal(h2.data.activeBonuses.length, 1);
+  assert.equal(h2.data.activeBonuses[0].title, 'December Giveaway');
+
+  // Block and unblock member updates status and invalidates sessions on block
+  const memId = ctx.readTab_('Members')[0].member_id;
+  assert.equal(ctx.adminSetStatus(aTok, memId, 'blocked').ok, true);
+  assert.equal(ctx.adminListMembers(aTok, '', 'all', 1).data.items[0].status, 'blocked');
+  assert.equal(ctx.getHome(mTok).ok, false);
+  assert.equal(ctx.adminSetStatus(aTok, memId, 'active').ok, true);
+  assert.equal(ctx.adminListMembers(aTok, '', 'all', 1).data.items[0].status, 'active');
+
+  // Email send failure is logged to AuditLog and counted in adminOverview
+  const errCtx = createGasContext({ quota: 0 });
+  errCtx.requestOtp('outside@example.com', '550011');
+  errCtx.requestAdminOtp('admin@nitishfx.com');
+  errCtx.writeTab_('Sessions', [{
+    token_hash: errCtx.sha256_('adm-err-tok-123456789012345test-pepper-123'),
+    member_id: '', role: 'admin', email: 'admin@nitishfx.com', mt5_id: '',
+    expires_at: '2026-12-20T00:00:00+05:30', created_at: '2026-12-13T00:00:00+05:30'
+  }]);
+  const ov = errCtx.adminOverview('adm-err-tok-123456789012345');
+  assert.equal(ov.ok, true);
+  assert.equal(ov.data.emailSendFailures, 2);
+});

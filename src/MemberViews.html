@@ -1,0 +1,748 @@
+<script>
+  const MEMBER_TABS = [
+    { id: 'home', label: 'This month' },
+    { id: 'journal', label: 'Journal' },
+    { id: 'learn', label: 'Learn' },
+    { id: 'rewards', label: 'Rewards' },
+    { id: 'leaderboard', label: 'Leaderboard' },
+    { id: 'announcements', label: 'Announcements' },
+    { id: 'profile', label: 'Profile' }
+  ];
+
+  function mk(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+
+  function renderErrorRetry(container, msg, onRetry) {
+    container.textContent = '';
+    const box = mk('div', 'state-box');
+    box.appendChild(mk('p', 'field-error', msg || 'Could not load data.'));
+    const btn = mk('button', 'btn', 'Try again');
+    btn.type = 'button';
+    btn.onclick = onRetry;
+    box.appendChild(btn);
+    container.appendChild(box);
+  }
+
+  function renderMemberNav(activeId) {
+    const side = el('sidebar-nav');
+    side.textContent = '';
+    MEMBER_TABS.forEach(function (t) {
+      const b = mk('button', 'nav-item', t.label);
+      b.type = 'button';
+      if (t.id === activeId) b.setAttribute('aria-current', 'page');
+      b.onclick = function () { openMemberTab(t.id); };
+      side.appendChild(b);
+    });
+
+    const bot = el('bottom-nav');
+    bot.textContent = '';
+    ['home', 'journal', 'learn', 'rewards'].forEach(function (id) {
+      const t = MEMBER_TABS.find(function (x) { return x.id === id; });
+      const b = mk('button', 'bottom-btn', t.label);
+      b.type = 'button';
+      if (t.id === activeId) b.setAttribute('aria-current', 'page');
+      b.onclick = function () { openMemberTab(t.id); };
+      bot.appendChild(b);
+    });
+    const more = mk('button', 'bottom-btn', 'More');
+    more.type = 'button';
+    if (['leaderboard', 'announcements', 'profile'].indexOf(activeId) !== -1) {
+      more.setAttribute('aria-current', 'page');
+    }
+    more.onclick = function () {
+      const sheet = el('more-sheet');
+      sheet.classList.toggle('hidden');
+    };
+    bot.appendChild(more);
+  }
+
+  function openMemberTab(tabId) {
+    el('more-sheet').classList.add('hidden');
+    App.currentTab = tabId;
+    renderMemberNav(tabId);
+    const main = el('main-view');
+    main.textContent = '';
+    main.appendChild(mk('p', 'field-hint', STRINGS.loading));
+
+    if (tabId === 'home') loadHome(main);
+    else if (tabId === 'journal') loadJournal(main);
+    else if (tabId === 'learn') loadLearn(main);
+    else if (tabId === 'rewards') loadRewards(main);
+    else if (tabId === 'leaderboard') loadLeaderboard(main);
+    else if (tabId === 'announcements') loadAnnouncements(main, 0);
+    else if (tabId === 'profile') loadProfile(main);
+  }
+
+  function loadHome(main) {
+    callApi('getHome', [App.token], function (d) {
+      const roleEl = el('shell-role');
+      roleEl.textContent = d.member.name;
+      const lvl = mk('span', 'level-pill', d.member.level);
+      roleEl.appendChild(lvl);
+      main.textContent = '';
+
+      const head = mk('div', 'view-head');
+      const left = mk('div');
+      left.appendChild(mk('h1', 'view-title', d.monthName));
+      const statLine = mk('div', 'meta-line');
+      statLine.appendChild(mk('span', 'num big-stat', d.monthPoints + ' lots'));
+      statLine.appendChild(mk('span', 'num', d.daysLeft + ' days left'));
+      left.appendChild(statLine);
+      left.appendChild(mk('p', 'field-hint', d.nextMilestoneText));
+      const nextM = d.milestones.find(function (m) { return m.remaining > 0; });
+      const targetPts = nextM ? nextM.pointsRequired : (d.milestones.length ? d.milestones[d.milestones.length - 1].pointsRequired : 100);
+      const pct = Math.min(100, Math.round((d.monthPoints / Math.max(1, targetPts)) * 100));
+      const pTrack = mk('div', 'progress-track');
+      pTrack.setAttribute('role', 'progressbar');
+      pTrack.setAttribute('aria-valuenow', String(pct));
+      pTrack.setAttribute('aria-valuemin', '0');
+      pTrack.setAttribute('aria-valuemax', '100');
+      const pFill = mk('div', 'progress-fill');
+      pFill.style.width = pct + '%';
+      pTrack.appendChild(pFill);
+      left.appendChild(pTrack);
+      head.appendChild(left);
+
+      const btns = mk('div', 'actions-row');
+      const jBtn = mk('button', 'btn btn-primary', d.todayJournalDone ? "View today's entry" : "Write today's journal");
+      jBtn.type = 'button';
+      jBtn.onclick = function () { openMemberTab('journal'); };
+      const refBtn = mk('button', 'btn', 'Refresh');
+      refBtn.type = 'button';
+      refBtn.onclick = function () { loadHome(main); };
+      btns.appendChild(jBtn);
+      btns.appendChild(refBtn);
+      head.appendChild(btns);
+      main.appendChild(head);
+
+      if (d.member.needsProfileSetup) {
+        const ob = mk('section', 'section-block chart-wrap');
+        ob.appendChild(mk('h2', 'section-title', 'Complete your profile'));
+        ob.appendChild(mk('p', 'field-hint', 'Add your phone number and broker to finish setting up your account.'));
+        const onWrap = mk('div', 'field');
+        const onLbl = mk('label', '', 'Full name'); onLbl.setAttribute('for', 'ob-name');
+        const onInp = mk('input'); onInp.id = 'ob-name'; onInp.value = d.member.name;
+        onWrap.appendChild(onLbl); onWrap.appendChild(onInp);
+        const opWrap = mk('div', 'field');
+        const opLbl = mk('label', '', 'Phone number'); opLbl.setAttribute('for', 'ob-phone');
+        const opInp = mk('input'); opInp.id = 'ob-phone'; opInp.type = 'tel'; opInp.placeholder = '+91 9876543210'; opInp.value = d.member.phone || '';
+        opWrap.appendChild(opLbl); opWrap.appendChild(opInp);
+        const obWrap = mk('div', 'field');
+        const obLbl = mk('label', '', 'Broker'); obLbl.setAttribute('for', 'ob-broker');
+        const obInp = mk('input'); obInp.id = 'ob-broker'; obInp.placeholder = 'e.g. Exness, XM, Vantage'; obInp.value = d.member.broker || '';
+        obWrap.appendChild(obLbl); obWrap.appendChild(obInp);
+        const obErr = mk('div', 'field-error');
+        const obBtn = mk('button', 'btn btn-primary', 'Save details'); obBtn.type = 'button';
+        obBtn.onclick = function () {
+          obErr.textContent = '';
+          if (!opInp.value.trim() || !obInp.value.trim()) {
+            obErr.textContent = 'Phone number and broker are required.';
+            return;
+          }
+          setBusy(obBtn, true, 'Saving...', 'Save details');
+          callApi('updateProfile', [App.token, onInp.value, d.member.optIn, opInp.value, obInp.value], function () {
+            showToast('Profile saved.');
+            loadHome(main);
+          }, function (err) {
+            setBusy(obBtn, false, 'Saving...', 'Save details');
+            obErr.textContent = err.message;
+          });
+        };
+        ob.appendChild(onWrap); ob.appendChild(opWrap); ob.appendChild(obWrap); ob.appendChild(obErr); ob.appendChild(obBtn);
+        main.appendChild(ob);
+      }
+
+      const chartBox = mk('section', 'section-block');
+      renderMonthChart(chartBox, d.series, d.milestones, function (m) {
+        confirmClaim(d.monthKey, m, function () { loadHome(main); });
+      });
+      main.appendChild(chartBox);
+
+      const hmSec = mk('section', 'section-block');
+      hmSec.appendChild(mk('h2', 'section-title', 'Consistency'));
+      const hmBox = mk('div');
+      renderConsistencyGrid(hmBox, d.consistencyDays || [], d.consistencyPct || 0, d.currentStreak || 0);
+      hmSec.appendChild(hmBox);
+      main.appendChild(hmSec);
+
+      const msSec = mk('section', 'section-block');
+      msSec.appendChild(mk('h2', 'section-title', 'Milestones'));
+      const list = mk('div', 'list-stack');
+      d.milestones.forEach(function (m) {
+        const row = mk('div', 'list-row');
+        const info = mk('div');
+        info.appendChild(mk('strong', '', m.title + ' (' + m.pointsRequired + ' lots)'));
+        if (m.description) info.appendChild(mk('div', 'field-hint', m.description));
+        if (m.adminNote) info.appendChild(mk('div', 'field-error', m.adminNote));
+        row.appendChild(info);
+
+        const right = mk('div');
+        if (m.state === 'ready') {
+          const cb = mk('button', 'btn btn-primary', 'Claim');
+          cb.type = 'button';
+          cb.onclick = function () { confirmClaim(d.monthKey, m, function () { loadHome(main); }); };
+          right.appendChild(cb);
+        } else if (m.state === 'locked') {
+          right.appendChild(mk('span', 'field-hint num', m.remaining + ' left'));
+        } else {
+          right.appendChild(mk('span', 'badge', m.state.charAt(0).toUpperCase() + m.state.slice(1)));
+        }
+        row.appendChild(right);
+        list.appendChild(row);
+      });
+      msSec.appendChild(list);
+      main.appendChild(msSec);
+
+      if (d.activeBonuses && d.activeBonuses.length) {
+        const bSec = mk('section', 'section-block');
+        bSec.appendChild(mk('h2', 'section-title', 'Giveaways & Bonuses'));
+        d.activeBonuses.forEach(function (b) {
+          const card = mk('article', 'list-row-col');
+          if (b.imageUrl) {
+            const img = document.createElement('img');
+            img.src = b.imageUrl; img.alt = b.title; img.className = 'ann-img';
+            card.appendChild(img);
+          }
+          if (b.pinned) card.appendChild(mk('span', 'badge', 'Active'));
+          card.appendChild(mk('strong', '', b.title));
+          if (b.body) card.appendChild(mk('p', 'field-hint', b.body));
+          if (b.link) {
+            const lnk = mk('a', 'btn', 'View offer');
+            lnk.href = b.link; lnk.target = '_blank'; lnk.rel = 'noopener noreferrer';
+            card.appendChild(lnk);
+          }
+          bSec.appendChild(card);
+        });
+        main.appendChild(bSec);
+      }
+
+      if (d.latestAnnouncement) {
+        const ann = mk('section', 'section-block');
+        ann.appendChild(mk('h2', 'section-title', 'Latest announcement'));
+        const row = mk('div', 'list-row');
+        row.appendChild(mk('span', '', d.latestAnnouncement.title));
+        const rb = mk('button', 'btn', 'Read');
+        rb.type = 'button';
+        rb.onclick = function () { openMemberTab('announcements'); };
+        row.appendChild(rb);
+        ann.appendChild(row);
+        main.appendChild(ann);
+      }
+    }, function (err) {
+      renderErrorRetry(main, err.message, function () { loadHome(main); });
+    });
+  }
+
+  function confirmClaim(monthKey, m, onDone) {
+    const backdrop = el('claim-backdrop');
+    const prevFocus = document.activeElement;
+    setText(el('claim-title'), 'Claim ' + m.title);
+    setText(el('claim-subtitle'), 'Month: ' + monthKey + ' · Admin verifies your lots before approving.');
+    const fileInp = el('claim-proof');
+    const statusEl = el('claim-proof-status');
+    const errEl = el('claim-err');
+    const confirmBtn = el('claim-confirm');
+    const cancelBtn = el('claim-cancel');
+    fileInp.value = '';
+    setText(statusEl, '');
+    setText(errEl, '');
+
+    let proofB64 = '';
+    let proofMime = '';
+    fileInp.onchange = function () {
+      setText(errEl, '');
+      const f = fileInp.files[0];
+      if (!f) { proofB64 = ''; proofMime = ''; setText(statusEl, ''); return; }
+      if (['image/jpeg', 'image/png', 'image/webp'].indexOf(f.type) === -1) {
+        setText(errEl, 'Only JPG, PNG, or WebP images are allowed.');
+        fileInp.value = ''; return;
+      }
+      if (f.size > 2 * 1024 * 1024) {
+        setText(errEl, 'Proof image must be 2 MB or smaller.');
+        fileInp.value = ''; return;
+      }
+      setText(statusEl, 'Selected: ' + f.name);
+      const r = new FileReader();
+      r.onload = function () {
+        proofB64 = String(r.result).split(',')[1] || '';
+        proofMime = f.type;
+      };
+      r.readAsDataURL(f);
+    };
+
+    backdrop.classList.remove('hidden');
+    cancelBtn.focus();
+
+    function close() {
+      backdrop.classList.add('hidden');
+      confirmBtn.onclick = null;
+      cancelBtn.onclick = null;
+      document.removeEventListener('keydown', onKey);
+      if (prevFocus && prevFocus.focus) prevFocus.focus();
+    }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    cancelBtn.onclick = close;
+    confirmBtn.onclick = function () {
+      setText(errEl, '');
+      setBusy(confirmBtn, true, 'Submitting...', 'Claim reward');
+      callApi('claimReward', [App.token, monthKey, m.id, proofB64, proofMime], function () {
+        setBusy(confirmBtn, false, 'Submitting...', 'Claim reward');
+        close();
+        showToast('Reward claimed. Sent to admin for verification.');
+        onDone();
+      }, function (err) {
+        setBusy(confirmBtn, false, 'Submitting...', 'Claim reward');
+        setText(errEl, err.message);
+      });
+    };
+  }
+
+  function shiftMonth(mkStr, delta) {
+    const p = mkStr.split('-');
+    let y = Number(p[0]), m = Number(p[1]) + delta;
+    if (m < 1) { m = 12; y -= 1; }
+    if (m > 12) { m = 1; y += 1; }
+    return y + '-' + (m < 10 ? '0' + m : String(m));
+  }
+
+  function loadJournal(main, monthKey) {
+    callApi('getJournal', [App.token, monthKey || ''], function (d) {
+      main.textContent = '';
+      const head = mk('div', 'view-head');
+      head.appendChild(mk('h1', 'view-title', 'Journal'));
+      if (!d.weekReviewDone) {
+        const revBtn = mk('button', 'btn', 'Write weekly review');
+        revBtn.type = 'button';
+        revBtn.onclick = function () { openReviewModal(function () { loadJournal(main, d.monthKey); }); };
+        head.appendChild(revBtn);
+      }
+      main.appendChild(head);
+
+      if (!d.todayDone) {
+        const form = mk('section', 'section-block');
+        form.appendChild(mk('h2', 'section-title', "Today's entry (" + d.today + ')'));
+
+        let traded = true;
+        let followed = true;
+
+        const tRow = mk('div', 'field');
+        tRow.appendChild(mk('label', '', 'Did you trade today?'));
+        const tBtns = mk('div', 'actions-row');
+        const tYes = mk('button', 'btn btn-primary', 'Yes'); tYes.type = 'button';
+        const tNo = mk('button', 'btn', 'No'); tNo.type = 'button';
+        tBtns.appendChild(tYes); tBtns.appendChild(tNo);
+        tRow.appendChild(tBtns);
+        form.appendChild(tRow);
+
+        const sWrap = mk('div', 'field');
+        const sLbl = mk('label', '', 'Your setup');
+        sLbl.setAttribute('for', 'j-setup');
+        const sInp = mk('textarea'); sInp.id = 'j-setup'; sInp.maxLength = 500;
+        const sCnt = mk('span', 'field-hint num', '0 / 500');
+        sInp.oninput = function () { sCnt.textContent = sInp.value.length + ' / 500'; };
+        sWrap.appendChild(sLbl); sWrap.appendChild(sInp); sWrap.appendChild(sCnt);
+        form.appendChild(sWrap);
+
+        const rWrap = mk('div', 'field');
+        const rLbl = mk('label', '', 'Risk percent'); rLbl.setAttribute('for', 'j-risk');
+        const rInp = mk('input'); rInp.id = 'j-risk'; rInp.type = 'number'; rInp.step = '0.1'; rInp.min = '0'; rInp.max = '100';
+        rWrap.appendChild(rLbl); rWrap.appendChild(rInp);
+        form.appendChild(rWrap);
+
+        tYes.onclick = function () {
+          traded = true;
+          tYes.className = 'btn btn-primary'; tNo.className = 'btn';
+          sLbl.textContent = 'Your setup';
+          rWrap.classList.remove('hidden');
+        };
+        tNo.onclick = function () {
+          traded = false;
+          tNo.className = 'btn btn-primary'; tYes.className = 'btn';
+          sLbl.textContent = 'Why you stayed out';
+          rWrap.classList.add('hidden');
+        };
+
+        const fRow = mk('div', 'field');
+        fRow.appendChild(mk('label', '', 'Did you follow your plan?'));
+        const fBtns = mk('div', 'actions-row');
+        const fYes = mk('button', 'btn btn-primary', 'Yes'); fYes.type = 'button';
+        const fNo = mk('button', 'btn', 'No'); fNo.type = 'button';
+        fYes.onclick = function () { followed = true; fYes.className = 'btn btn-primary'; fNo.className = 'btn'; };
+        fNo.onclick = function () { followed = false; fNo.className = 'btn btn-primary'; fYes.className = 'btn'; };
+        fBtns.appendChild(fYes); fBtns.appendChild(fNo);
+        fRow.appendChild(fBtns);
+        form.appendChild(fRow);
+
+        const lWrap = mk('div', 'field');
+        const lLbl = mk('label', '', 'One thing you learned'); lLbl.setAttribute('for', 'j-learned');
+        const lInp = mk('textarea'); lInp.id = 'j-learned'; lInp.maxLength = 500;
+        const lCnt = mk('span', 'field-hint num', '0 / 500');
+        lInp.oninput = function () { lCnt.textContent = lInp.value.length + ' / 500'; };
+        lWrap.appendChild(lLbl); lWrap.appendChild(lInp); lWrap.appendChild(lCnt);
+        form.appendChild(lWrap);
+
+        const jErr = mk('div', 'field-error');
+        form.appendChild(jErr);
+        const saveBtn = mk('button', 'btn btn-primary', 'Save journal');
+        saveBtn.type = 'button';
+        saveBtn.onclick = function () {
+          jErr.textContent = '';
+          setBusy(saveBtn, true, 'Saving...', 'Save journal');
+          callApi('submitJournal', [App.token, {
+            traded: traded,
+            setupOrReason: sInp.value,
+            riskPercent: rInp.value,
+            followedPlan: followed,
+            learned: lInp.value
+          }], function (res) {
+            showToast('Journal saved. +' + res.pointsEarned + ' lots');
+            loadJournal(main, d.monthKey);
+          }, function (err) {
+            setBusy(saveBtn, false, 'Saving...', 'Save journal');
+            jErr.textContent = err.message;
+          });
+        };
+        form.appendChild(saveBtn);
+        main.appendChild(form);
+      }
+
+      const hist = mk('section', 'section-block');
+      const nav = mk('div', 'view-head');
+      nav.appendChild(mk('h2', 'section-title', d.monthName));
+      const pBtns = mk('div', 'actions-row');
+      const prevB = mk('button', 'btn', 'Previous'); prevB.type = 'button';
+      prevB.onclick = function () { loadJournal(main, shiftMonth(d.monthKey, -1)); };
+      const nextB = mk('button', 'btn', 'Next'); nextB.type = 'button';
+      nextB.onclick = function () { loadJournal(main, shiftMonth(d.monthKey, 1)); };
+      pBtns.appendChild(prevB); pBtns.appendChild(nextB);
+      nav.appendChild(pBtns);
+      hist.appendChild(nav);
+
+      if (!d.entries.length) {
+        hist.appendChild(mk('p', 'field-hint', 'No journal entries for this month.'));
+      } else {
+        d.entries.forEach(function (e) {
+          const det = mk('details', 'list-row-col');
+          const sum = mk('summary', '', e.localDate + ' — ' + (e.traded ? 'Traded' : 'No trade') + ' (' + (e.followedPlan ? 'Followed plan' : 'Broke plan') + ')');
+          det.appendChild(sum);
+          det.appendChild(mk('p', 'field-hint', (e.traded ? 'Setup: ' : 'Reason: ') + e.setupOrReason));
+          if (e.traded && e.riskPercent !== '') det.appendChild(mk('p', 'field-hint num', 'Risk: ' + e.riskPercent + '%'));
+          det.appendChild(mk('p', 'field-hint', 'Learned: ' + e.learned));
+          hist.appendChild(det);
+        });
+      }
+      main.appendChild(hist);
+    }, function (err) {
+      renderErrorRetry(main, err.message, function () { loadJournal(main, monthKey); });
+    });
+  }
+
+  function openReviewModal(onSaved) {
+    const main = el('main-view');
+    const box = mk('section', 'section-block');
+    box.appendChild(mk('h2', 'section-title', 'Weekly review'));
+    const w1 = mk('div', 'field');
+    const l1 = mk('label', '', 'What went well'); l1.setAttribute('for', 'rev-well');
+    const i1 = mk('textarea'); i1.id = 'rev-well'; i1.maxLength = 500; w1.appendChild(l1); w1.appendChild(i1);
+    const w2 = mk('div', 'field');
+    const l2 = mk('label', '', 'What to improve'); l2.setAttribute('for', 'rev-imp');
+    const i2 = mk('textarea'); i2.id = 'rev-imp'; i2.maxLength = 500; w2.appendChild(l2); w2.appendChild(i2);
+    const errEl = mk('div', 'field-error');
+    const row = mk('div', 'actions-row');
+    const save = mk('button', 'btn btn-primary', 'Save review'); save.type = 'button';
+    const cancel = mk('button', 'btn', 'Cancel'); cancel.type = 'button';
+    cancel.onclick = function () { loadJournal(main); };
+    save.onclick = function () {
+      errEl.textContent = '';
+      setBusy(save, true, 'Saving...', 'Save review');
+      callApi('submitReview', [App.token, { wentWell: i1.value, toImprove: i2.value }], function (r) {
+        showToast('Review saved. +' + r.pointsEarned + ' lots');
+        onSaved();
+      }, function (err) {
+        setBusy(save, false, 'Saving...', 'Save review');
+        errEl.textContent = err.message;
+      });
+    };
+    row.appendChild(save); row.appendChild(cancel);
+    box.appendChild(w1); box.appendChild(w2); box.appendChild(errEl); box.appendChild(row);
+    main.prepend(box);
+  }
+
+  function loadLearn(main) {
+    callApi('getLearning', [App.token], function (d) {
+      main.textContent = '';
+      main.appendChild(mk('h1', 'view-title', 'Learn'));
+      const tabs = mk('div', 'actions-row');
+      const bLes = mk('button', 'btn btn-primary', 'Lessons'); bLes.type = 'button';
+      const bSes = mk('button', 'btn', 'Live sessions'); bSes.type = 'button';
+      const body = mk('div', 'section-block');
+
+      function showLessons() {
+        bLes.className = 'btn btn-primary'; bSes.className = 'btn';
+        body.textContent = '';
+        if (!d.lessons.length) { body.appendChild(mk('p', 'field-hint', 'No lessons published yet.')); return; }
+        d.lessons.forEach(function (l) {
+          const card = mk('div', 'list-row-col');
+          card.appendChild(mk('strong', '', l.title));
+          if (l.body) card.appendChild(mk('p', 'field-hint', l.body));
+          if (l.link) {
+            const a = mk('a', 'btn', 'Open lesson');
+            a.href = l.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+            card.appendChild(a);
+          }
+          if (l.completed) {
+            card.appendChild(mk('p', 'field-hint', 'Completed, +' + l.pointsEarned + ' lots'));
+          } else {
+            const taWrap = mk('div', 'field');
+            const taLbl = mk('label', '', 'Your takeaway'); taLbl.setAttribute('for', 'les-' + l.id);
+            const ta = mk('textarea'); ta.id = 'les-' + l.id; ta.placeholder = 'At least 30 characters';
+            taWrap.appendChild(taLbl); taWrap.appendChild(ta);
+            const errEl = mk('div', 'field-error');
+            const btn = mk('button', 'btn btn-primary', 'Mark complete'); btn.type = 'button';
+            btn.onclick = function () {
+              errEl.textContent = '';
+              setBusy(btn, true, 'Saving...', 'Mark complete');
+              callApi('completeLesson', [App.token, l.id, ta.value], function (r) {
+                showToast('Completed, +' + r.pointsEarned + ' lots');
+                loadLearn(main);
+              }, function (err) {
+                setBusy(btn, false, 'Saving...', 'Mark complete');
+                errEl.textContent = err.message;
+              });
+            };
+            card.appendChild(taWrap); card.appendChild(errEl); card.appendChild(btn);
+          }
+          body.appendChild(card);
+        });
+      }
+
+      function showSessions() {
+        bSes.className = 'btn btn-primary'; bLes.className = 'btn';
+        body.textContent = '';
+        if (!d.sessions.length) { body.appendChild(mk('p', 'field-hint', 'No live sessions scheduled yet.')); return; }
+        d.sessions.forEach(function (s) {
+          const card = mk('div', 'list-row-col');
+          card.appendChild(mk('strong', '', s.title));
+          card.appendChild(mk('p', 'field-hint num', 'IST: ' + s.startsAt + ' to ' + s.endsAt + ' (' + s.state + ')'));
+          if (s.link) {
+            const a = mk('a', 'btn', 'Join session');
+            a.href = s.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
+            card.appendChild(a);
+          }
+          if (s.state === 'attended') {
+            card.appendChild(mk('p', 'field-hint', 'Attended, +' + s.pointsEarned + ' lots'));
+          } else if (s.state === 'live') {
+            const cWrap = mk('div', 'field');
+            const cLbl = mk('label', '', 'Attendance code'); cLbl.setAttribute('for', 'ses-' + s.id);
+            const inp = mk('input'); inp.id = 'ses-' + s.id; inp.placeholder = 'Enter code';
+            cWrap.appendChild(cLbl); cWrap.appendChild(inp);
+            const errEl = mk('div', 'field-error');
+            const btn = mk('button', 'btn btn-primary', 'Mark attendance'); btn.type = 'button';
+            btn.onclick = function () {
+              errEl.textContent = '';
+              setBusy(btn, true, 'Marking...', 'Mark attendance');
+              callApi('markAttendance', [App.token, s.id, inp.value], function (r) {
+                showToast('Attendance marked. +' + r.pointsEarned + ' lots');
+                loadLearn(main);
+              }, function (err) {
+                setBusy(btn, false, 'Marking...', 'Mark attendance');
+                errEl.textContent = err.message;
+              });
+            };
+            card.appendChild(cWrap); card.appendChild(errEl); card.appendChild(btn);
+          }
+          body.appendChild(card);
+        });
+      }
+
+      bLes.onclick = showLessons;
+      bSes.onclick = showSessions;
+      tabs.appendChild(bLes); tabs.appendChild(bSes);
+      main.appendChild(tabs);
+      main.appendChild(body);
+      showLessons();
+    }, function (err) {
+      renderErrorRetry(main, err.message, function () { loadLearn(main); });
+    });
+  }
+
+  function loadRewards(main) {
+    callApi('getRewards', [App.token], function (d) {
+      main.textContent = '';
+      main.appendChild(mk('h1', 'view-title', 'Rewards'));
+      main.appendChild(mk('p', 'field-hint', 'Claims for ' + d.prevMonthKey + ' close on ' + d.prevClaimDeadline + '.'));
+
+      const sec1 = mk('section', 'section-block');
+      sec1.appendChild(mk('h2', 'section-title', 'Ready to claim'));
+      const ready = d.claimable.filter(function (x) { return x.state === 'ready'; });
+      if (!ready.length) {
+        sec1.appendChild(mk('p', 'field-hint', 'No milestones ready to claim right now.'));
+      } else {
+        ready.forEach(function (m) {
+          const row = mk('div', 'list-row');
+          row.appendChild(mk('span', '', m.title + ' (' + m.monthKey + ')'));
+          const btn = mk('button', 'btn btn-primary', 'Claim'); btn.type = 'button';
+          btn.onclick = function () { confirmClaim(m.monthKey, m, function () { loadRewards(main); }); };
+          row.appendChild(btn);
+          sec1.appendChild(row);
+        });
+      }
+      main.appendChild(sec1);
+
+      const sec2 = mk('section', 'section-block');
+      sec2.appendChild(mk('h2', 'section-title', 'Claim history'));
+      if (!d.claims.length) {
+        sec2.appendChild(mk('p', 'field-hint', 'No claims yet.'));
+      } else {
+        const tw = mk('div', 'table-scroll');
+        const tbl = mk('table', 'data-table');
+        const tr0 = mk('tr');
+        ['Month', 'Reward', 'Status', 'Admin note'].forEach(function (h) { tr0.appendChild(mk('th', '', h)); });
+        tbl.appendChild(tr0);
+        d.claims.forEach(function (c) {
+          const tr = mk('tr');
+          [c.monthKey, c.title, c.status, c.adminNote || ''].forEach(function (v) { tr.appendChild(mk('td', '', v)); });
+          tbl.appendChild(tr);
+        });
+        tw.appendChild(tbl);
+        sec2.appendChild(tw);
+      }
+      main.appendChild(sec2);
+    }, function (err) {
+      renderErrorRetry(main, err.message, function () { loadRewards(main); });
+    });
+  }
+
+  function loadLeaderboard(main) {
+    callApi('getLeaderboard', [App.token], function (d) {
+      main.textContent = '';
+      main.appendChild(mk('h1', 'view-title', 'Leaderboard'));
+      if (!d.optedIn) {
+        const p = mk('p', 'field-hint', 'Only members who opt in appear here with first name and masked MT5 ID.');
+        main.appendChild(p);
+        const btn = mk('button', 'btn btn-primary', 'Show me on the leaderboard');
+        btn.type = 'button';
+        btn.onclick = function () {
+          openMemberTab('profile');
+        };
+        main.appendChild(btn);
+      }
+      if (!d.rows.length) {
+        main.appendChild(mk('p', 'field-hint', 'No members on the leaderboard yet.'));
+        return;
+      }
+      const tw = mk('div', 'table-scroll');
+      const tbl = mk('table', 'data-table num');
+      const hr = mk('tr');
+      ['Rank', 'Member', 'MT5 ID', 'Lots'].forEach(function (h) { hr.appendChild(mk('th', '', h)); });
+      tbl.appendChild(hr);
+      d.rows.forEach(function (r) {
+        const tr = mk('tr', r.isMe ? 'highlight-row' : '');
+        [String(r.rank), r.displayName || ('NFX VIP Member ' + r.rank), r.mt5Masked, String(r.lots ?? r.points ?? 0)].forEach(function (v) { tr.appendChild(mk('td', '', v)); });
+        tbl.appendChild(tr);
+      });
+      tw.appendChild(tbl);
+      main.appendChild(tw);
+    }, function (err) {
+      renderErrorRetry(main, err.message, function () { loadLeaderboard(main); });
+    });
+  }
+
+  function loadAnnouncements(main, offset) {
+    callApi('getAnnouncements', [App.token, offset], function (d) {
+      if (offset === 0) {
+        main.textContent = '';
+        main.appendChild(mk('h1', 'view-title', 'Announcements'));
+      }
+      if (offset === 0 && !d.items.length) {
+        main.appendChild(mk('p', 'field-hint', 'No announcements yet.'));
+        return;
+      }
+      d.items.forEach(function (a) {
+        const card = mk('article', 'list-row-col');
+        if (a.imageUrl) {
+          const img = document.createElement('img');
+          img.src = a.imageUrl;
+          img.alt = a.title;
+          img.className = 'ann-img';
+          card.appendChild(img);
+        }
+        if (a.pinned) card.appendChild(mk('span', 'badge', 'Pinned'));
+        card.appendChild(mk('h2', 'section-title', a.title));
+        card.appendChild(mk('p', 'field-hint num', a.createdAt.slice(0, 10)));
+        card.appendChild(mk('p', '', a.body));
+        if (a.link) {
+          const lnk = mk('a', 'btn', 'Open link');
+          lnk.href = a.link; lnk.target = '_blank'; lnk.rel = 'noopener noreferrer';
+          card.appendChild(lnk);
+        }
+        main.appendChild(card);
+      });
+      if (d.hasMore) {
+        const more = mk('button', 'btn', 'Load more'); more.type = 'button';
+        more.onclick = function () { more.remove(); loadAnnouncements(main, offset + 10); };
+        main.appendChild(more);
+      }
+    }, function (err) {
+      renderErrorRetry(main, err.message, function () { loadAnnouncements(main, offset); });
+    });
+  }
+
+  function loadProfile(main) {
+    callApi('getHome', [App.token], function (d) {
+      main.textContent = '';
+      main.appendChild(mk('h1', 'view-title', 'Profile'));
+      const f1 = mk('div', 'field');
+      const nLbl = mk('label', '', 'Name'); nLbl.setAttribute('for', 'prof-name');
+      const nameInp = mk('input'); nameInp.id = 'prof-name'; nameInp.value = d.member.name;
+      f1.appendChild(nLbl); f1.appendChild(nameInp);
+      main.appendChild(f1);
+
+      const fPh = mk('div', 'field');
+      const phLbl = mk('label', '', 'Phone number'); phLbl.setAttribute('for', 'prof-phone');
+      const phInp = mk('input'); phInp.id = 'prof-phone'; phInp.type = 'tel'; phInp.value = d.member.phone || '';
+      fPh.appendChild(phLbl); fPh.appendChild(phInp);
+      main.appendChild(fPh);
+
+      const fBr = mk('div', 'field');
+      const brLbl = mk('label', '', 'Broker'); brLbl.setAttribute('for', 'prof-broker');
+      const brInp = mk('input'); brInp.id = 'prof-broker'; brInp.value = d.member.broker || '';
+      fBr.appendChild(brLbl); fBr.appendChild(brInp);
+      main.appendChild(fBr);
+
+      main.appendChild(mk('p', 'field-hint num', 'MT5 ID: ' + d.member.mt5Id + ' (Ask your admin to change email or MT5 ID)'));
+
+      const f2 = mk('div', 'field');
+      const chkLbl = mk('label');
+      const chk = document.createElement('input');
+      chk.type = 'checkbox'; chk.checked = d.member.optIn;
+      chkLbl.appendChild(chk);
+      chkLbl.appendChild(document.createTextNode(' Show me on the leaderboard'));
+      f2.appendChild(chkLbl);
+      main.appendChild(f2);
+
+      const errEl = mk('div', 'field-error');
+      main.appendChild(errEl);
+      const save = mk('button', 'btn btn-primary', 'Save profile'); save.type = 'button';
+      save.onclick = function () {
+        errEl.textContent = '';
+        setBusy(save, true, 'Saving...', 'Save profile');
+        callApi('updateProfile', [App.token, nameInp.value, chk.checked, phInp.value, brInp.value], function () {
+          setBusy(save, false, 'Saving...', 'Save profile');
+          showToast('Profile saved.');
+        }, function (err) {
+          setBusy(save, false, 'Saving...', 'Save profile');
+          errEl.textContent = err.message;
+        });
+      };
+      main.appendChild(save);
+    }, function (err) {
+      renderErrorRetry(main, err.message, function () { loadProfile(main); });
+    });
+  }
+</script>
