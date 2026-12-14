@@ -44,7 +44,7 @@
     series: Array.from({ length: 31 }, function (_, i) {
       const d = i + 1;
       const dd = d < 10 ? '0' + d : String(d);
-      if (d > 13) return { day: d, date: '2026-12-' + dd, dayPoints: null, totalPoints: null };
+      if (d > 13) return { day: d, date: '2026-12-' + dd }; // google.script.run drops null values, so mimic that
       const dp = d % 3 === 0 ? 30 : 20;
       return { day: d, date: '2026-12-' + dd, dayPoints: dp, totalPoints: Math.min(340, d * 26) };
     }),
