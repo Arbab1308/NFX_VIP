@@ -364,5 +364,67 @@ test('first-time profile onboarding (phone + broker) and admin-published bonus d
   }]);
   const ov = errCtx.adminOverview('adm-err-tok-123456789012345');
   assert.equal(ov.ok, true);
-  assert.equal(ov.data.emailSendFailures, 2);
+  // The stranger is refused before sending (quota reserve), so only the admin send fails
+  assert.equal(ov.data.emailSendFailures, 1);
+});
+
+test('48h device login: token resumes without OTP, new device needs OTP, expired sessions pruned', () => {
+  const ctx = createGasContext();
+  ctx.requestOtp('admin@nitishfx.com', '9990001');
+  const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const tok = ctx.verifyOtp('admin@nitishfx.com', code).data.token;
+
+  // Same browser (stored token) within 48h: no OTP needed
+  ctx.setNowMs(Date.parse('2026-12-15T09:00:00Z'));
+  const resumed = ctx.getAccessStatus(tok);
+  assert.equal(resumed.ok, true);
+  assert.equal(resumed.data.status, 'verified');
+
+  // Another browser knows email + MT5 ID only: must still get an OTP, never a session
+  const before = ctx.sentEmails.length;
+  const other = ctx.requestOtp('admin@nitishfx.com', '9990001');
+  assert.equal(other.ok, true);
+  assert.equal(other.data.token, undefined);
+  assert.equal(ctx.sentEmails.length, before + 1);
+
+  // After 48h the stored token is refused
+  ctx.setNowMs(Date.parse('2026-12-15T10:00:01Z'));
+  assert.equal(ctx.getAccessStatus(tok).code, 'UNAUTHORIZED');
+
+  // Next login prunes the expired session row
+  const code2 = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  ctx.setNowMs(Date.parse('2026-12-15T09:04:00Z'));
+  ctx.requestOtp('admin@nitishfx.com', '9990001');
+  ctx.setNowMs(Date.parse('2026-12-15T10:02:00Z'));
+  ctx.requestOtp('admin@nitishfx.com', '9990001');
+  const code3 = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  assert.equal(ctx.verifyOtp('admin@nitishfx.com', code3).ok, true);
+  assert.equal(ctx.readTab_('Sessions').length, 1);
+  assert.ok(code2);
+});
+
+test('unknown-email OTP cap lasts the whole IST day and keeps quota for members', () => {
+  const ctx = createGasContext();
+  let sent = 0;
+  for (let i = 0; i < 105; i++) {
+    ctx.setNowMs(Date.parse('2026-12-13T00:00:00Z') + i * 7 * 60000); // spread over ~12h, past the 6h cache limit
+    const before = ctx.sentEmails.length;
+    const r = ctx.requestOtp('stranger' + i + '@example.com', '1234567');
+    assert.equal(r.ok, true);
+    sent += ctx.sentEmails.length - before;
+  }
+  assert.equal(sent, 100);
+
+  // Next IST day resets
+  ctx.setNowMs(Date.parse('2026-12-13T19:00:00Z')); // 00:30 IST on 14 Dec
+  const n = ctx.sentEmails.length;
+  ctx.requestOtp('fresh@example.com', '1234567');
+  assert.equal(ctx.sentEmails.length, n + 1);
+
+  // Low quota: strangers get no email, known members still do
+  const low = createGasContext({ quota: 10 });
+  low.requestOtp('nobody@example.com', '1234567');
+  assert.equal(low.sentEmails.length, 0);
+  low.requestOtp('admin@nitishfx.com', '9990001');
+  assert.equal(low.sentEmails.length, 1);
 });
