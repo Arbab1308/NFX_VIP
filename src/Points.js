@@ -1,29 +1,56 @@
-function pointRuleMap_() {
-  const map = {};
-  readTab_('PointRules').forEach(function (r) {
-    map[String(r.type)] = { points: Number(r.points) || 0, enabled: toBool_(r.enabled) };
-  });
-  return map;
+// Rewards run on lots traded under the IB. Lots come from the Lots tab (CSV upload or CRM webhook),
+// keyed by MT5 ID and trade date, plus admin "manual" adjustments in Activity.
+function round2_(n) {
+  return Math.round((Number(n) || 0) * 100) / 100;
 }
 
-function memberPoints_(memberId, monthKey) {
-  const rows = readTab_('Activity');
-  let monthPoints = 0;
-  let lifetimePoints = 0;
-  const dailyMap = {};
-
-  for (let i = 0; i < rows.length; i++) {
-    const r = rows[i];
-    if (r.member_id !== memberId || r.revoked_at) continue;
-    const pts = Number(r.points) || 0;
-    lifetimePoints += pts;
+function lotsTotals_(monthKey) {
+  const byMt5 = {};
+  readTab_('Lots').forEach(function (r) {
+    const id = String(r.mt5_id || '');
+    const lots = Number(r.lots) || 0;
+    if (!id || !lots) return;
+    const t = byMt5[id] || (byMt5[id] = { month: 0, lifetime: 0, daily: {} });
+    t.lifetime += lots;
     if (String(r.month_key) === String(monthKey)) {
-      monthPoints += pts;
-      const d = String(r.local_date || '');
-      dailyMap[d] = (dailyMap[d] || 0) + pts;
+      t.month += lots;
+      const d = String(r.trade_date || '');
+      t.daily[d] = (t.daily[d] || 0) + lots;
     }
-  }
-  return { monthPoints: monthPoints, lifetimePoints: lifetimePoints, dailyMap: dailyMap };
+  });
+  return byMt5;
+}
+
+function manualTotals_(monthKey) {
+  const byMember = {};
+  readTab_('Activity').forEach(function (a) {
+    if (a.type !== 'manual' || a.revoked_at) return;
+    const lots = Number(a.points) || 0;
+    const t = byMember[a.member_id] || (byMember[a.member_id] = { month: 0, lifetime: 0, daily: {} });
+    t.lifetime += lots;
+    if (String(a.month_key) === String(monthKey)) {
+      t.month += lots;
+      const d = String(a.local_date || '');
+      t.daily[d] = (t.daily[d] || 0) + lots;
+    }
+  });
+  return byMember;
+}
+
+// Returns month and lifetime lots for one member. Field names kept for the existing UI contract.
+function memberPoints_(memberId, monthKey, members, lotsByMt5, manualByMember) {
+  const m = (members || readTab_('Members')).find(function (x) { return x.member_id === memberId; });
+  const a = (lotsByMt5 || lotsTotals_(monthKey))[String((m && m.mt5_id) || '')] || { month: 0, lifetime: 0, daily: {} };
+  const b = (manualByMember || manualTotals_(monthKey))[memberId] || { month: 0, lifetime: 0, daily: {} };
+  const dailyMap = {};
+  [a.daily, b.daily].forEach(function (src) {
+    Object.keys(src).forEach(function (d) { dailyMap[d] = round2_((dailyMap[d] || 0) + src[d]); });
+  });
+  return {
+    monthPoints: round2_(a.month + b.month),
+    lifetimePoints: round2_(a.lifetime + b.lifetime),
+    dailyMap: dailyMap
+  };
 }
 
 function currentLevel_(lifetimePoints, levels) {
@@ -78,7 +105,7 @@ function dailySeries_(monthKey, dailyMap, nowDate) {
     const dd = d < 10 ? '0' + d : String(d);
     const dateStr = monthKey + '-' + dd;
     const pts = d <= maxDay ? (dailyMap[dateStr] || 0) : null;
-    if (pts !== null) running += pts;
+    if (pts !== null) running = round2_(running + pts);
     series.push({
       day: d,
       date: dateStr,
@@ -115,22 +142,9 @@ function milestoneStates_(monthPoints, milestones, claims, monthKey, canClaim) {
       title: String(m.title),
       description: String(m.description || ''),
       pointsRequired: req,
-      remaining: Math.max(0, req - monthPoints),
+      remaining: round2_(Math.max(0, req - monthPoints)),
       state: state,
       adminNote: note
     };
   });
-}
-
-function maxMonthlyAchievable_(monthKey, rules, contentRows) {
-  const days = daysInMonth_(monthKey);
-  const r = rules || pointRuleMap_();
-  const jPts = r.journal && r.journal.enabled ? r.journal.points : 0;
-  const pPts = r.plan && r.plan.enabled ? r.plan.points : 0;
-  const revPts = r.review && r.review.enabled ? r.review.points : 0;
-  const sesPts = r.session && r.session.enabled ? r.session.points : 0;
-  const lesPts = r.lesson && r.lesson.enabled ? r.lesson.points : 0;
-  const pubLessons = (contentRows || []).filter(function (c) { return c.kind === 'lesson' && toBool_(c.published); }).length;
-  const pubSessions = (contentRows || []).filter(function (c) { return c.kind === 'session' && toBool_(c.published); }).length;
-  return days * (jPts + pPts) + 4 * revPts + pubLessons * lesPts + pubSessions * sesPts;
 }

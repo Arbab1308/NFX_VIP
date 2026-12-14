@@ -221,25 +221,7 @@ function submitJournal(token, entry) {
       created_at: nowIso
     });
 
-    const rules = pointRuleMap_();
-    let earned = 0;
-    if (rules.journal && rules.journal.enabled && rules.journal.points > 0) {
-      earned += rules.journal.points;
-      appendRow_('Activity', {
-        id: Utilities.getUuid(), member_id: memberId, type: 'journal', ref_id: jId,
-        points: rules.journal.points, local_date: today, month_key: monthKey,
-        created_at: nowIso, revoked_at: '', revoked_by: '', revoke_reason: ''
-      });
-    }
-    if (followedPlan && rules.plan && rules.plan.enabled && rules.plan.points > 0) {
-      earned += rules.plan.points;
-      appendRow_('Activity', {
-        id: Utilities.getUuid(), member_id: memberId, type: 'plan', ref_id: jId,
-        points: rules.plan.points, local_date: today, month_key: monthKey,
-        created_at: nowIso, revoked_at: '', revoked_by: '', revoke_reason: ''
-      });
-    }
-    return ok_({ pointsEarned: earned });
+    return ok_({ id: jId });
   });
 }
 
@@ -273,17 +255,7 @@ function submitReview(token, review) {
       went_well: wentWell, to_improve: toImprove, created_at: nowIso
     });
 
-    const rules = pointRuleMap_();
-    let earned = 0;
-    if (rules.review && rules.review.enabled && rules.review.points > 0) {
-      earned = rules.review.points;
-      appendRow_('Activity', {
-        id: Utilities.getUuid(), member_id: memberId, type: 'review', ref_id: rId,
-        points: earned, local_date: today, month_key: monthKey,
-        created_at: nowIso, revoked_at: '', revoked_by: '', revoke_reason: ''
-      });
-    }
-    return ok_({ pointsEarned: earned });
+    return ok_({ id: rId });
   });
 }
 
@@ -292,35 +264,29 @@ function getLearning(token) {
   if (auth.error) return auth.error;
   const memberId = auth.member.member_id;
   const nowIso = istNow_();
-  const rules = pointRuleMap_();
-
   const doneMap = {};
   readTab_('Activity').forEach(function (a) {
     if (a.member_id === memberId && !a.revoked_at && (a.type === 'lesson' || a.type === 'session')) {
-      doneMap[a.type + ':' + a.ref_id] = Number(a.points) || 0;
+      doneMap[a.type + ':' + a.ref_id] = true;
     }
   });
 
   const content = readTab_('Content').filter(function (c) { return toBool_(c.published); });
   const lessons = content.filter(function (c) { return c.kind === 'lesson'; }).map(function (c) {
-    const pts = doneMap['lesson:' + c.id];
     return {
       id: c.id, title: c.title, body: c.body, link: safeHttps_(c.link),
-      completed: pts !== undefined, pointsEarned: pts || 0,
-      pointsValue: (rules.lesson && rules.lesson.enabled) ? rules.lesson.points : 0
+      completed: Boolean(doneMap['lesson:' + c.id])
     };
   });
 
   const sessions = content.filter(function (c) { return c.kind === 'session'; }).map(function (c) {
-    const pts = doneMap['session:' + c.id];
     let state = 'upcoming';
-    if (pts !== undefined) state = 'attended';
+    if (doneMap['session:' + c.id]) state = 'attended';
     else if (c.ends_at && nowIso > String(c.ends_at)) state = 'ended';
     else if (c.starts_at && c.ends_at && nowIso >= String(c.starts_at) && nowIso <= String(c.ends_at)) state = 'live';
     return {
       id: c.id, title: c.title, body: c.body, link: safeHttps_(c.link),
-      startsAt: c.starts_at, endsAt: c.ends_at, state: state,
-      pointsEarned: pts || 0
+      startsAt: c.starts_at, endsAt: c.ends_at, state: state
     };
   });
 
@@ -349,14 +315,12 @@ function completeLesson(token, lessonId, takeaway) {
 
     const now = new Date();
     const today = istDate_(now);
-    const rules = pointRuleMap_();
-    const earned = (rules.lesson && rules.lesson.enabled) ? rules.lesson.points : 0;
     appendRow_('Activity', {
       id: Utilities.getUuid(), member_id: memberId, type: 'lesson', ref_id: lessonId,
-      points: earned, local_date: today, month_key: today.slice(0, 7),
+      points: 0, local_date: today, month_key: today.slice(0, 7),
       created_at: istNow_(now), revoked_at: '', revoked_by: '', revoke_reason: ''
     });
-    return ok_({ pointsEarned: earned });
+    return ok_({});
   });
 }
 
@@ -389,14 +353,12 @@ function markAttendance(token, sessionId, code) {
     if (dup) return err_('DUPLICATE', 'Attendance already marked.');
 
     const today = istDate_(now);
-    const rules = pointRuleMap_();
-    const earned = (rules.session && rules.session.enabled) ? rules.session.points : 0;
     appendRow_('Activity', {
       id: Utilities.getUuid(), member_id: memberId, type: 'session', ref_id: sessionId,
-      points: earned, local_date: today, month_key: today.slice(0, 7),
+      points: 0, local_date: today, month_key: today.slice(0, 7),
       created_at: nowIso, revoked_at: '', revoked_by: '', revoke_reason: ''
     });
-    return ok_({ pointsEarned: earned });
+    return ok_({});
   });
 }
 
@@ -494,7 +456,7 @@ function claimReward(token, monthKey, milestoneId, proofBase64, proofMime) {
     const memberId = auth.member.member_id;
     const pts = memberPoints_(memberId, monthKey).monthPoints;
     if (pts < Number(ms.points_required)) {
-      return err_('NOT_ENOUGH_POINTS', 'You need ' + ms.points_required + ' lots to claim this reward.');
+      return err_('NOT_ENOUGH_POINTS', 'You need ' + ms.points_required + ' lots this month to claim this reward.');
     }
 
     const dup = readTab_('Claims').some(function (c) {
@@ -525,23 +487,18 @@ function getLeaderboard(token) {
   const auth = requireSession_(token, ['member']);
   if (auth.error) return auth.error;
   const monthKey = istMonth_();
-  const act = readTab_('Activity');
-  const ptsByMember = {};
-  for (let i = 0; i < act.length; i++) {
-    const a = act[i];
-    if (!a.revoked_at && String(a.month_key) === monthKey) {
-      ptsByMember[a.member_id] = (ptsByMember[a.member_id] || 0) + (Number(a.points) || 0);
-    }
-  }
+  const members = readTab_('Members');
+  const lotsByMt5 = lotsTotals_(monthKey);
+  const manualByMember = manualTotals_(monthKey);
 
-  const rows = readTab_('Members').filter(function (m) {
+  const rows = members.filter(function (m) {
     return m.status === 'active' && toBool_(m.verified) && toBool_(m.leaderboard_opt_in);
   }).map(function (m) {
     const mt5 = String(m.mt5_id || '');
     return {
       memberId: m.member_id,
       mt5Masked: '••••••' + mt5.slice(-2),
-      points: ptsByMember[m.member_id] || 0,
+      points: memberPoints_(m.member_id, monthKey, members, lotsByMt5, manualByMember).monthPoints,
       isMe: m.member_id === auth.member.member_id
     };
   }).sort(function (a, b) {

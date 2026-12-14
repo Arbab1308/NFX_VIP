@@ -17,7 +17,7 @@
     const maxDayPts = series.reduce(function (mx, p) {
       return p.dayPoints !== null ? Math.max(mx, p.dayPoints) : mx;
     }, 0);
-    const barMax = Math.max(30, maxDayPts);
+    const barMax = Math.max(1, maxDayPts);
 
     const W = 680, H = 280;
     const padL = 40, padR = 136, padT = 14;

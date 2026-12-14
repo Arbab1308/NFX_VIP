@@ -400,7 +400,7 @@
             followedPlan: followed,
             learned: lInp.value
           }], function (res) {
-            showToast('Journal saved. +' + res.pointsEarned + ' lots');
+            showToast('Journal saved.');
             loadJournal(main, d.monthKey);
           }, function (err) {
             setBusy(saveBtn, false, 'Saving...', 'Save journal');
@@ -461,7 +461,7 @@
       errEl.textContent = '';
       setBusy(save, true, 'Saving...', 'Save review');
       callApi('submitReview', [App.token, { wentWell: i1.value, toImprove: i2.value }], function (r) {
-        showToast('Review saved. +' + r.pointsEarned + ' lots');
+        showToast('Review saved.');
         onSaved();
       }, function (err) {
         setBusy(save, false, 'Saving...', 'Save review');
@@ -496,7 +496,7 @@
             card.appendChild(a);
           }
           if (l.completed) {
-            card.appendChild(mk('p', 'field-hint', 'Completed, +' + l.pointsEarned + ' lots'));
+            card.appendChild(mk('p', 'field-hint', 'Completed'));
           } else {
             const taWrap = mk('div', 'field');
             const taLbl = mk('label', '', 'Your takeaway'); taLbl.setAttribute('for', 'les-' + l.id);
@@ -508,7 +508,7 @@
               errEl.textContent = '';
               setBusy(btn, true, 'Saving...', 'Mark complete');
               callApi('completeLesson', [App.token, l.id, ta.value], function (r) {
-                showToast('Completed, +' + r.pointsEarned + ' lots');
+                showToast('Lesson completed.');
                 loadLearn(main);
               }, function (err) {
                 setBusy(btn, false, 'Saving...', 'Mark complete');
@@ -535,7 +535,7 @@
             card.appendChild(a);
           }
           if (s.state === 'attended') {
-            card.appendChild(mk('p', 'field-hint', 'Attended, +' + s.pointsEarned + ' lots'));
+            card.appendChild(mk('p', 'field-hint', 'Attended'));
           } else if (s.state === 'live') {
             const cWrap = mk('div', 'field');
             const cLbl = mk('label', '', 'Attendance code'); cLbl.setAttribute('for', 'ses-' + s.id);
@@ -547,7 +547,7 @@
               errEl.textContent = '';
               setBusy(btn, true, 'Marking...', 'Mark attendance');
               callApi('markAttendance', [App.token, s.id, inp.value], function (r) {
-                showToast('Attendance marked. +' + r.pointsEarned + ' lots');
+                showToast('Attendance marked.');
                 loadLearn(main);
               }, function (err) {
                 setBusy(btn, false, 'Marking...', 'Mark attendance');

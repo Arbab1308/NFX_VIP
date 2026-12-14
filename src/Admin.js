@@ -25,12 +25,13 @@ function adminOverview(token) {
     if (ageMs > 2 * 86400000) warnings.push('Daily verification is more than 2 days old.');
   }
 
-  const maxPts = maxMonthlyAchievable_(istMonth_(), pointRuleMap_(), readTab_('Content'));
-  const maxMs = readTab_('Milestones').filter(function (m) { return toBool_(m.active); }).reduce(function (mx, m) {
-    return Math.max(mx, Number(m.points_required) || 0);
-  }, 0);
-  if (maxPts < maxMs) {
-    warnings.push('Achievable monthly lots (' + maxPts + ') is below highest milestone (' + maxMs + ').');
+  const lastLotsAt = readTab_('Lots').reduce(function (mx, r) {
+    return String(r.updated_at) > mx ? String(r.updated_at) : mx;
+  }, '');
+  if (!lastLotsAt) {
+    warnings.push('No lots data has been uploaded yet.');
+  } else if (Date.now() - Date.parse(lastLotsAt) > 2 * 86400000) {
+    warnings.push('Lots data is more than 2 days old.');
   }
 
   return ok_({
@@ -40,6 +41,7 @@ function adminOverview(token) {
     emailQuotaLeft: emailQuotaLeft,
     emailSendFailures: emailSendFailures,
     lastVerificationAt: lastUpload,
+    lastLotsAt: lastLotsAt,
     warnings: warnings
   });
 }
@@ -261,22 +263,21 @@ function adminGetRules(token) {
   if (auth.error) return auth.error;
   return ok_({
     milestones: readTab_('Milestones'),
-    levels: readTab_('Levels'),
-    pointRules: readTab_('PointRules')
+    levels: readTab_('Levels')
   });
 }
 
-function adminSaveRules(token, milestones, levels, pointRules) {
+function adminSaveRules(token, milestones, levels) {
   const auth = requireSession_(token, ['admin']);
   if (auth.error) return auth.error;
-  if (!Array.isArray(milestones) || !Array.isArray(levels) || !Array.isArray(pointRules)) {
+  if (!Array.isArray(milestones) || !Array.isArray(levels)) {
     return err_('INVALID_INPUT', 'Invalid rules payload.');
   }
   return withLock_(function () {
     const cleanMs = milestones.map(function (m, i) {
       return {
         id: m.id || ('m-' + Utilities.getUuid().slice(0, 8)),
-        points_required: Math.max(1, Number(m.points_required) || 100),
+        points_required: Math.max(0.01, round2_(m.points_required) || 100),
         title: String(m.title || '').trim() || 'Reward',
         description: String(m.description || '').trim(),
         active: m.active !== false,
@@ -286,20 +287,10 @@ function adminSaveRules(token, milestones, levels, pointRules) {
     const cleanLv = levels.map(function (l) {
       return { name: String(l.name || '').trim() || 'Level', lifetime_points: Math.max(0, Number(l.lifetime_points) || 0) };
     });
-    const cleanPr = pointRules.map(function (p) {
-      return { type: String(p.type), points: Math.max(0, Number(p.points) || 0), enabled: p.enabled !== false };
-    });
     writeTab_('Milestones', cleanMs);
     writeTab_('Levels', cleanLv);
-    writeTab_('PointRules', cleanPr);
     audit_(auth.session.email, 'SAVE_RULES', 'rules', {});
-
-    const maxPts = maxMonthlyAchievable_(istMonth_(), pointRuleMap_(), readTab_('Content'));
-    const maxMs = cleanMs.filter(function (m) { return m.active; }).reduce(function (mx, m) {
-      return Math.max(mx, m.points_required);
-    }, 0);
-    const warning = maxPts < maxMs ? 'Achievable monthly lots (' + maxPts + ') is below highest milestone (' + maxMs + ').' : '';
-    return ok_({ warning: warning });
+    return ok_({});
   });
 }
 
@@ -360,6 +351,7 @@ function adminListActivity(token, memberId, monthKey) {
   readTab_('Members').forEach(function (m) { membersById[m.member_id] = m; });
 
   const items = readTab_('Activity').filter(function (a) {
+    if (a.type !== 'manual') return false;
     if (memberId && a.member_id !== memberId) return false;
     if (monthKey && String(a.month_key) !== monthKey) return false;
     return true;
@@ -367,7 +359,7 @@ function adminListActivity(token, memberId, monthKey) {
     const m = membersById[a.member_id] || {};
     return {
       id: a.id, memberId: a.member_id, memberLabel: (m.name || m.email || a.member_id) + ' (' + (m.mt5_id || '') + ')',
-      type: a.type, points: Number(a.points) || 0, localDate: a.local_date, monthKey: a.month_key,
+      type: a.type, points: round2_(a.points), localDate: a.local_date, monthKey: a.month_key,
       revokedAt: a.revoked_at, revokeReason: a.revoke_reason
     };
   });
@@ -378,7 +370,7 @@ function adminRevokeActivity(token, activityId, reason) {
   const auth = requireSession_(token, ['admin']);
   if (auth.error) return auth.error;
   const r = String(reason || '').trim();
-  if (!r) return err_('REASON_REQUIRED', 'Reason is required to revoke points.');
+  if (!r) return err_('REASON_REQUIRED', 'Reason is required to revoke lots.');
 
   return withLock_(function () {
     const all = readTab_('Activity');
@@ -396,9 +388,9 @@ function adminRevokeActivity(token, activityId, reason) {
 function adminAddPoints(token, memberId, points, reason) {
   const auth = requireSession_(token, ['admin']);
   if (auth.error) return auth.error;
-  const pts = Number(points);
+  const pts = round2_(points);
   const r = String(reason || '').trim();
-  if (!isFinite(pts) || pts === 0) return err_('INVALID_POINTS', 'Points must be a non-zero number.');
+  if (!isFinite(pts) || pts === 0) return err_('INVALID_LOTS', 'Lots must be a non-zero number.');
   if (!r) return err_('REASON_REQUIRED', 'Reason is required.');
 
   return withLock_(function () {
@@ -412,7 +404,7 @@ function adminAddPoints(token, memberId, points, reason) {
       local_date: today, month_key: today.slice(0, 7), created_at: istNow_(now),
       revoked_at: '', revoked_by: '', revoke_reason: ''
     });
-    audit_(auth.session.email, 'ADD_MANUAL_POINTS', memberId, { points: pts, reason: r });
+    audit_(auth.session.email, 'ADD_MANUAL_LOTS', memberId, { lots: pts, reason: r });
     return ok_({ id: id });
   });
 }

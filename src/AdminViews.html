@@ -3,11 +3,12 @@
     { id: 'overview', label: 'Overview' },
     { id: 'members', label: 'Members' },
     { id: 'import', label: 'Import' },
+    { id: 'lots', label: 'Lots upload' },
     { id: 'verify', label: 'Daily verification' },
     { id: 'content', label: 'Content' },
     { id: 'rules', label: 'Rules' },
     { id: 'claims', label: 'Claims' },
-    { id: 'activity', label: 'Activity' },
+    { id: 'activity', label: 'Lot adjustments' },
     { id: 'audit', label: 'Audit log' }
   ];
 
@@ -24,7 +25,7 @@
 
     const bot = el('bottom-nav');
     bot.textContent = '';
-    ['overview', 'members', 'verify', 'claims'].forEach(function (id) {
+    ['overview', 'lots', 'members', 'claims'].forEach(function (id) {
       const t = ADMIN_TABS.find(function (x) { return x.id === id; });
       const b = mk('button', 'bottom-btn', t.label.split(' ')[0]);
       b.type = 'button';
@@ -37,7 +38,7 @@
     more.onclick = function () {
       const sheet = el('more-sheet');
       sheet.textContent = '';
-      ['import', 'content', 'rules', 'activity', 'audit'].forEach(function (id) {
+      ['import', 'verify', 'content', 'rules', 'activity', 'audit'].forEach(function (id) {
         const t = ADMIN_TABS.find(function (x) { return x.id === id; });
         const b = mk('button', 'nav-item', t.label);
         b.type = 'button';
@@ -60,6 +61,7 @@
     if (tabId === 'overview') loadAdminOverview(main);
     else if (tabId === 'members') loadAdminMembers(main, '', 'all', 1);
     else if (tabId === 'import') loadAdminImport(main);
+    else if (tabId === 'lots') loadAdminLots(main);
     else if (tabId === 'verify') loadAdminVerify(main);
     else if (tabId === 'content') loadAdminContent(main, 'announcement');
     else if (tabId === 'rules') loadAdminRules(main);
@@ -89,7 +91,8 @@
         ["Today's journals", String(d.todayJournals)],
         ['Email quota left', String(d.emailQuotaLeft)],
         ['Email send failures', String(d.emailSendFailures || 0)],
-        ['Last verification', d.lastVerificationAt ? d.lastVerificationAt.slice(0, 10) : 'Never']
+        ['Last verification', d.lastVerificationAt ? d.lastVerificationAt.slice(0, 10) : 'Never'],
+        ['Last lots upload', d.lastLotsAt ? d.lastLotsAt.slice(0, 10) : 'Never']
       ].forEach(function (pair) {
         const box = mk('div', 'desk-metric');
         box.appendChild(mk('span', 'desk-metric-label', pair[0]));
@@ -262,6 +265,66 @@
         const rst = mk('button', 'btn', 'Start over'); rst.type = 'button'; rst.onclick = function () { loadAdminImport(main); };
         const row = mk('div', 'actions-row'); row.appendChild(appBtn); row.appendChild(rst); out.appendChild(row);
       }, function (err) { setBusy(prevBtn, false, 'Checking...', 'Preview changes'); out.textContent = ''; out.appendChild(mk('p', 'field-error', err.message)); });
+    };
+    main.appendChild(fWrap);
+    const row = mk('div', 'actions-row'); row.appendChild(dl); row.appendChild(prevBtn);
+    main.appendChild(row); main.appendChild(out);
+  }
+
+  function loadAdminLots(main) {
+    main.textContent = '';
+    main.appendChild(mk('h1', 'view-title', 'Lots upload'));
+    main.appendChild(mk('p', 'field-hint', 'Upload lots traded per MT5 ID per day (save Excel files as CSV). Each row is that day\'s total for the account; uploading the same day again replaces it.'));
+    const dl = mk('button', 'btn', 'Download template'); dl.type = 'button';
+    dl.onclick = function () {
+      const b = new Blob(['mt5_id,date,lots\n1234567,2026-12-14,2.50\n'], { type: 'text/csv' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'lots-template.csv'; a.click();
+    };
+    const fWrap = mk('div', 'field');
+    const fLbl = mk('label', '', 'Lots CSV file'); fLbl.setAttribute('for', 'lots-file');
+    const fileInp = mk('input'); fileInp.id = 'lots-file'; fileInp.type = 'file'; fileInp.accept = '.csv,text/csv';
+    fWrap.appendChild(fLbl); fWrap.appendChild(fileInp);
+    const prevBtn = mk('button', 'btn btn-primary', 'Preview lots'); prevBtn.type = 'button';
+    const out = mk('div', 'section-block');
+    let csvText = '';
+    fileInp.onchange = function () {
+      const f = fileInp.files[0]; if (!f) return;
+      const r = new FileReader(); r.onload = function () { csvText = r.result; }; r.readAsText(f);
+    };
+    prevBtn.onclick = function () {
+      setBusy(prevBtn, true, 'Checking...', 'Preview lots');
+      callApi('adminPreviewLots', [App.token, csvText], function (d) {
+        setBusy(prevBtn, false, 'Checking...', 'Preview lots');
+        out.textContent = '';
+        const strip = mk('div', 'desk-strip');
+        [['Day rows', d.rowCount], ['Accounts', d.accountCount], ['Total lots', d.totalLots], ['Not a member', d.unknownCount], ['Errors', d.errorCount]].forEach(function (p) {
+          const m = mk('div', 'desk-metric'); m.appendChild(mk('span', 'desk-metric-label', p[0])); m.appendChild(mk('span', 'desk-metric-val num', String(p[1]))); strip.appendChild(m);
+        });
+        out.appendChild(strip);
+        if (d.errors.length) out.appendChild(mk('p', 'field-error', d.errors.slice(0, 10).join(' | ')));
+        if (d.unknownIds.length) out.appendChild(mk('p', 'field-hint', 'Saved, but not linked to any member yet: ' + d.unknownIds.slice(0, 20).join(', ')));
+        const tw = mk('div', 'table-scroll');
+        const tbl = mk('table', 'data-table');
+        const hr = mk('tr'); ['MT5 ID', 'Member', 'Lots in file'].forEach(function (h) { hr.appendChild(mk('th', '', h)); });
+        const thead = mk('thead'); thead.appendChild(hr); tbl.appendChild(thead);
+        const tbody = mk('tbody');
+        d.accounts.forEach(function (a) {
+          const tr = mk('tr');
+          tr.appendChild(mk('td', 'num', a.mt5Id)); tr.appendChild(mk('td', '', a.name || 'Not a member')); tr.appendChild(mk('td', 'num', String(a.lots)));
+          tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody); tw.appendChild(tbl); out.appendChild(tw);
+        const applyBtn = mk('button', 'btn btn-primary', 'Apply lots'); applyBtn.type = 'button';
+        applyBtn.onclick = function () {
+          setBusy(applyBtn, true, 'Applying...', 'Apply lots');
+          callApi('adminApplyLots', [App.token, d.previewId], function (res) {
+            showToast('Lots applied: ' + res.added + ' new days, ' + res.updated + ' updated.');
+            loadAdminLots(main);
+          }, function (err) { setBusy(applyBtn, false, 'Applying...', 'Apply lots'); showToast(err.message, true); });
+        };
+        const rst = mk('button', 'btn', 'Start over'); rst.type = 'button'; rst.onclick = function () { loadAdminLots(main); };
+        const row = mk('div', 'actions-row'); row.appendChild(applyBtn); row.appendChild(rst); out.appendChild(row);
+      }, function (err) { setBusy(prevBtn, false, 'Checking...', 'Preview lots'); out.textContent = ''; out.appendChild(mk('p', 'field-error', err.message)); });
     };
     main.appendChild(fWrap);
     const row = mk('div', 'actions-row'); row.appendChild(dl); row.appendChild(prevBtn);
@@ -454,7 +517,7 @@
           const tInp = mk('input'); tInp.id = 'ms-t-' + idx; tInp.setAttribute('aria-label', 'Milestone title'); tInp.value = m.title; tInp.oninput = function () { m.title = tInp.value; };
           td1.appendChild(tInp);
           const td2 = mk('td');
-          const pInp = mk('input'); pInp.id = 'ms-p-' + idx; pInp.setAttribute('aria-label', 'Points required'); pInp.type = 'number'; pInp.value = m.points_required; pInp.oninput = function () { m.points_required = pInp.value; };
+          const pInp = mk('input'); pInp.id = 'ms-p-' + idx; pInp.setAttribute('aria-label', 'Lots required'); pInp.type = 'number'; pInp.step = '0.01'; pInp.value = m.points_required; pInp.oninput = function () { m.points_required = pInp.value; };
           td2.appendChild(pInp);
           const td3 = mk('td');
           const rm = mk('button', 'btn', 'Remove'); rm.type = 'button';
@@ -473,10 +536,9 @@
       const saveB = mk('button', 'btn btn-primary', 'Save rules'); saveB.type = 'button';
       saveB.onclick = function () {
         setBusy(saveB, true, 'Saving...', 'Save rules');
-        callApi('adminSaveRules', [App.token, msList, d.levels, d.pointRules], function (res) {
+        callApi('adminSaveRules', [App.token, msList, d.levels], function () {
           setBusy(saveB, false, 'Saving...', 'Save rules');
           showToast('Rules saved.');
-          if (res.warning) main.prepend(mk('p', 'field-error', res.warning));
         }, function (err) { setBusy(saveB, false, 'Saving...', 'Save rules'); showToast(err.message, true); });
       };
       const row = mk('div', 'actions-row'); row.appendChild(addB); row.appendChild(saveB);
@@ -550,7 +612,7 @@
     callApi('adminListActivity', [App.token, memberId || '', monthKey || ''], function (d) {
       main.textContent = '';
       const head = mk('div', 'view-head');
-      head.appendChild(mk('h1', 'view-title', 'Activity'));
+      head.appendChild(mk('h1', 'view-title', 'Lot adjustments'));
       const addB = mk('button', 'btn btn-primary', 'Add lots'); addB.type = 'button';
       addB.onclick = function () { openAddLotsForm(main); };
       head.appendChild(addB);
@@ -578,14 +640,14 @@
         const tr = mk('tr');
         tr.appendChild(mk('td', '', a.memberLabel));
         tr.appendChild(mk('td', '', a.type));
-        tr.appendChild(mk('td', 'num', '+' + a.points));
+        tr.appendChild(mk('td', 'num', (a.points > 0 ? '+' : '') + a.points));
         tr.appendChild(mk('td', 'num', a.localDate));
         tr.appendChild(mk('td', '', a.revokedAt ? 'Revoked: ' + a.revokeReason : 'Active'));
         const tdA = mk('td');
         if (!a.revokedAt) {
           const rb = mk('button', 'btn', 'Revoke'); rb.type = 'button';
           rb.onclick = function () {
-            openConfirmDialog('Revoke +' + a.points + ' lots?', 'Revoke', function (reason) {
+            openConfirmDialog('Revoke ' + a.points + ' lots?', 'Revoke', function (reason) {
               callApi('adminRevokeActivity', [App.token, a.id, reason], function () {
                 showToast('Activity revoked.'); loadAdminActivity(main, memberId, monthKey);
               }, function (err) { showToast(err.message, true); });
@@ -605,7 +667,7 @@
     const box = mk('section', 'section-block chart-wrap');
     box.appendChild(mk('h2', 'section-title', 'Add manual lots'));
     const fM = addField(box, 'al-mid', 'Member ID', '');
-    const fP = addField(box, 'al-pts', 'Lots (positive or negative)', ''); fP.type = 'number';
+    const fP = addField(box, 'al-pts', 'Lots (positive or negative)', ''); fP.type = 'number'; fP.step = '0.01';
     const fR = addField(box, 'al-rsn', 'Reason', '');
     const errEl = mk('div', 'field-error'); box.appendChild(errEl);
     const row = mk('div', 'actions-row');

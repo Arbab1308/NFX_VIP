@@ -259,3 +259,114 @@ function adminApplyVerification(token, previewId, confirmedSecond) {
     return ok_({ newlyVerified: newlyVer, removed: removed });
   });
 }
+
+// ---- Lots import (CSV now, CRM webhook later) ----
+// A file holds lots per MT5 ID per trade date. Several rows for the same MT5 ID and date are added up,
+// and that daily total replaces any total already stored for the pair, so re-uploading a file is safe.
+
+function parseTradeDate_(v) {
+  const s = String(v || '').trim();
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(s); // DD/MM/YYYY
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  return '';
+}
+
+function normalizeLotRows_(rows) {
+  const totals = {};
+  const errors = [];
+  rows.forEach(function (r, i) {
+    const label = 'Row ' + (r.line || i + 1) + ': ';
+    const mt5 = String(r.mt5_id || '').trim();
+    const date = parseTradeDate_(r.date);
+    const lots = Number(String(r.lots || '').replace(/,/g, ''));
+    if (!isValidMt5_(mt5)) return errors.push(label + 'invalid MT5 ID "' + mt5 + '"');
+    if (!date) return errors.push(label + 'invalid date "' + r.date + '" (use YYYY-MM-DD or DD/MM/YYYY)');
+    if (!isFinite(lots) || lots < 0 || lots > 100000) return errors.push(label + 'invalid lots "' + r.lots + '"');
+    const key = mt5 + '|' + date;
+    totals[key] = round2_((totals[key] || 0) + lots);
+  });
+  return {
+    rows: Object.keys(totals).map(function (k) {
+      const p = k.split('|');
+      return { mt5_id: p[0], trade_date: p[1], lots: totals[k] };
+    }),
+    errors: errors
+  };
+}
+
+function upsertLots_(rows, source) {
+  return withLock_(function () {
+    const now = istNow_();
+    const all = readTab_('Lots');
+    const idx = {};
+    all.forEach(function (r, i) { idx[r.mt5_id + '|' + r.trade_date] = i; });
+    let added = 0;
+    let updated = 0;
+    rows.forEach(function (r) {
+      const key = r.mt5_id + '|' + r.trade_date;
+      const row = {
+        id: idx[key] !== undefined ? all[idx[key]].id : Utilities.getUuid(),
+        mt5_id: r.mt5_id, trade_date: r.trade_date, month_key: r.trade_date.slice(0, 7),
+        lots: r.lots, source: source, updated_at: now
+      };
+      if (idx[key] !== undefined) { all[idx[key]] = row; updated++; } else { idx[key] = all.length; all.push(row); added++; }
+    });
+    writeTab_('Lots', all);
+    return { added: added, updated: updated };
+  });
+}
+
+function adminPreviewLots(token, csvText) {
+  const auth = requireSession_(token, ['admin']);
+  if (auth.error) return auth.error;
+  const rows = parseCsv_(csvText);
+  if (rows.length < 2) return err_('EMPTY_FILE', 'Lots CSV is empty.');
+  const hdr = rows[0].map(function (h) { return String(h).trim().toLowerCase(); });
+  const col = function (re) { return hdr.findIndex(function (h) { return re.test(h); }); };
+  const iMt5 = col(/mt5|login|account/);
+  const iDate = col(/date|day/);
+  const iLots = col(/lot|volume/);
+  if (iMt5 === -1 || iDate === -1 || iLots === -1) {
+    return err_('MISSING_COLUMNS', 'CSV needs columns for MT5 ID, date and lots (for example: mt5_id, date, lots).');
+  }
+  const parsed = normalizeLotRows_(rows.slice(1).map(function (r, i) {
+    return { line: i + 2, mt5_id: r[iMt5], date: r[iDate], lots: r[iLots] };
+  }));
+  if (!parsed.rows.length) return err_('EMPTY_FILE', 'No valid rows found. ' + parsed.errors.slice(0, 3).join(' '));
+
+  const known = {};
+  readTab_('Members').forEach(function (m) { known[String(m.mt5_id)] = m.name || m.email; });
+  const perMt5 = {};
+  let total = 0;
+  parsed.rows.forEach(function (r) { perMt5[r.mt5_id] = round2_((perMt5[r.mt5_id] || 0) + r.lots); total += r.lots; });
+  const unknown = Object.keys(perMt5).filter(function (id) { return !known[id]; });
+
+  const previewId = Utilities.getUuid();
+  cachePutLarge_('lots:' + previewId, { rows: parsed.rows }, 900);
+  return ok_({
+    previewId: previewId,
+    rowCount: parsed.rows.length,
+    accountCount: Object.keys(perMt5).length,
+    totalLots: round2_(total),
+    unknownIds: unknown.slice(0, 100),
+    unknownCount: unknown.length,
+    accounts: Object.keys(perMt5).slice(0, 100).map(function (id) {
+      return { mt5Id: id, name: known[id] || '', lots: perMt5[id] };
+    }),
+    errors: parsed.errors.slice(0, 100),
+    errorCount: parsed.errors.length
+  });
+}
+
+function adminApplyLots(token, previewId) {
+  const auth = requireSession_(token, ['admin']);
+  if (auth.error) return auth.error;
+  const data = cacheGetLarge_('lots:' + previewId);
+  if (!data) return err_('PREVIEW_EXPIRED', 'Lots preview expired. Run preview again.');
+  const res = upsertLots_(data.rows, 'csv');
+  cacheRemoveLarge_('lots:' + previewId);
+  audit_(auth.session.email, 'IMPORT_LOTS', previewId, res);
+  return ok_(res);
+}

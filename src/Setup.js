@@ -69,15 +69,6 @@ function setupProject() {
       { name: 'GOAT', lifetime_points: 18000 }
     ]);
   }
-  if (readTab_('PointRules').length === 0) {
-    writeTab_('PointRules', [
-      { type: 'journal', points: 20, enabled: true },
-      { type: 'plan', points: 10, enabled: true },
-      { type: 'lesson', points: 25, enabled: true },
-      { type: 'session', points: 30, enabled: true },
-      { type: 'review', points: 25, enabled: true }
-    ]);
-  }
   // Seed one verified test member using the owner's email (remove before launch)
   if (readTab_('Members').length === 0) {
     appendRow_('Members', {

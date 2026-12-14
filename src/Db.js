@@ -9,8 +9,8 @@ const SCHEMA_ = {
   Content: ['id', 'kind', 'title', 'body', 'link', 'image_id', 'starts_at', 'ends_at', 'code_hash', 'published', 'pinned', 'created_at', 'updated_at'],
   Milestones: ['id', 'points_required', 'title', 'description', 'active', 'sort'],
   Levels: ['name', 'lifetime_points'],
-  PointRules: ['type', 'points', 'enabled'],
   Claims: ['id', 'member_id', 'month_key', 'milestone_id', 'title_snapshot', 'status', 'admin_note', 'created_at', 'updated_at', 'proof_image_id'],
+  Lots: ['id', 'mt5_id', 'trade_date', 'month_key', 'lots', 'source', 'updated_at'],
   VerificationUploads: ['id', 'uploaded_at', 'actor_email', 'row_count', 'newly_verified', 'removed'],
   AuditLog: ['at', 'actor_email', 'action', 'target_id', 'details_json']
 };
@@ -111,11 +111,24 @@ function readTab_(name) {
   });
 }
 
+function sheet_(name) {
+  const book = ss_();
+  let sheet = book.getSheetByName(name);
+  if (!sheet) {
+    sheet = book.insertSheet(name);
+    const cols = SCHEMA_[name];
+    const header = sheet.getRange(1, 1, 1, cols.length);
+    header.setNumberFormat('@');
+    header.setValues([cols]);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
 function writeTab_(name, rows) {
   const cols = SCHEMA_[name];
   if (!cols) throw new Error('Unknown tab: ' + name);
-  const sheet = ss_().getSheetByName(name);
-  if (!sheet) throw new Error('Missing sheet: ' + name);
+  const sheet = sheet_(name);
   const matrix = [cols];
   for (let r = 0; r < rows.length; r++) {
     const item = rows[r];
@@ -134,8 +147,7 @@ function writeTab_(name, rows) {
 function appendRow_(name, obj) {
   const cols = SCHEMA_[name];
   if (!cols) throw new Error('Unknown tab: ' + name);
-  const sheet = ss_().getSheetByName(name);
-  if (!sheet) throw new Error('Missing sheet: ' + name);
+  const sheet = sheet_(name);
   const row = cols.map(function (c) {
     const v = obj[c];
     return v === undefined || v === null ? '' : escapeFormula_(v);
