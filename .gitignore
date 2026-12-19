@@ -3,6 +3,7 @@
 node_modules/
 .venv/
 preview/out/
+WEBSITE 2/
 __pycache__/
 *.pyc
 .DS_Store
