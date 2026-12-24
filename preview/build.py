@@ -10,10 +10,7 @@ with open(os.path.join(SRC, 'Index.html'), 'r', encoding='utf-8') as f:
 
 def repl_include(m):
     name = m.group(1)
-    path = os.path.join(SRC, f'{name}.html')
-    if not os.path.exists(path):
-        return ''
-    with open(path, 'r', encoding='utf-8') as inc:
+    with open(os.path.join(SRC, f'{name}.html'), 'r', encoding='utf-8') as inc:
         return inc.read()
 
 html = re.sub(r"<\?!= include_\('([^']+)'\) \?>", repl_include, html)

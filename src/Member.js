@@ -10,6 +10,10 @@ function safeHttps_(url) {
   return /^https:\/\/.+/i.test(s) ? s : '';
 }
 
+function driveImageUrl_(fileId) {
+  return fileId ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w1600' : '';
+}
+
 function getHome(token) {
   const auth = requireSession_(token, ['member']);
   if (auth.error) return auth.error;
@@ -26,8 +30,9 @@ function getHome(token) {
   const daysLeft = daysLeftInMonth_(monthKey, now);
 
   const nextM = mStates.find(function (x) { return x.remaining > 0; });
+  const timeText = daysLeft === 0 ? 'Last day of the month.' : daysLeft + (daysLeft === 1 ? ' day left.' : ' days left.');
   const nextText = nextM
-    ? nextM.remaining + ' lots to ' + nextM.title + '. ' + daysLeft + ' days left.'
+    ? nextM.remaining + ' lots to ' + nextM.title + '. ' + timeText
     : 'All milestones reached this month.';
 
   const memberJournals = readTab_('Journal').filter(function (j) {
@@ -55,7 +60,7 @@ function getHome(token) {
     consistencyDays.push({ date: iso, status: status });
   }
   let currentStreak = 0;
-  for (let k = 0; k < 365; k++) {
+  for (let k = 0; ; k++) {
     const d = new Date(todayUtc.getTime() - k * 86400000);
     const iso = d.toISOString().slice(0, 10);
     if (jByDate[iso]) currentStreak++;
@@ -96,7 +101,7 @@ function getHome(token) {
       title: c.title,
       body: c.body,
       link: safeHttps_(c.link),
-      imageUrl: c.image_id ? 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(c.image_id) : '',
+      imageUrl: driveImageUrl_(c.image_id),
       pinned: toBool_(c.pinned)
     };
   });
@@ -424,21 +429,45 @@ function saveClaimProof_(base64, mime) {
   const folder = DriveApp.getFolderById(folderId);
   const ext = mime.split('/')[1];
   const file = folder.createFile(Utilities.newBlob(bytes, mime, 'claim-proof-' + Date.now() + '.' + ext));
-  try {
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  } catch (e) {
-    console.error('Claim proof sharing warning:', e);
-  }
   return { fileId: file.getId() };
+}
+
+function trashClaimProof_(fileId) {
+  try {
+    DriveApp.getFileById(fileId).setTrashed(true);
+  } catch (e) {
+    console.error('Could not trash unused claim proof ' + fileId + ':', e);
+  }
+}
+
+function checkClaim_(memberId, monthKey, milestoneId) {
+  if (!canClaimMonth_(monthKey)) {
+    return { error: err_('CLAIM_CLOSED', 'Claims for ' + monthKey + ' are closed.') };
+  }
+  const ms = readTab_('Milestones').find(function (m) {
+    return m.id === milestoneId && toBool_(m.active);
+  });
+  if (!ms) return { error: err_('NOT_FOUND', 'Milestone not found.') };
+
+  if (memberPoints_(memberId, monthKey).monthPoints < Number(ms.points_required)) {
+    return { error: err_('NOT_ENOUGH_POINTS', 'You need ' + ms.points_required + ' lots this month to claim this reward.') };
+  }
+
+  // A declined claim may be sent again as a new row.
+  const dup = readTab_('Claims').some(function (c) {
+    return c.member_id === memberId && String(c.month_key) === String(monthKey) &&
+      c.milestone_id === milestoneId && c.status !== 'rejected';
+  });
+  if (dup) return { error: err_('DUPLICATE', 'Already claimed for this month.') };
+  return { milestone: ms };
 }
 
 function claimReward(token, monthKey, milestoneId, proofBase64, proofMime) {
   const auth = requireSession_(token, ['member']);
   if (auth.error) return auth.error;
-  const now = new Date();
-  if (!canClaimMonth_(monthKey, now)) {
-    return err_('CLAIM_CLOSED', 'Claims for ' + monthKey + ' are closed.');
-  }
+  const memberId = auth.member.member_id;
+  const pre = checkClaim_(memberId, monthKey, milestoneId);
+  if (pre.error) return pre.error;
 
   let proofId = '';
   if (proofBase64 && proofMime) {
@@ -447,40 +476,37 @@ function claimReward(token, monthKey, milestoneId, proofBase64, proofMime) {
     proofId = up.fileId;
   }
 
-  return withLock_(function () {
-    const ms = readTab_('Milestones').find(function (m) {
-      return m.id === milestoneId && toBool_(m.active);
+  let saved = false;
+  let res;
+  try {
+    res = withLock_(function () {
+      const chk = checkClaim_(memberId, monthKey, milestoneId);
+      if (chk.error) return chk.error;
+
+      const nowIso = istNow_();
+      const claim = {
+        id: Utilities.getUuid(),
+        member_id: memberId,
+        month_key: monthKey,
+        milestone_id: milestoneId,
+        title_snapshot: chk.milestone.title,
+        status: 'pending',
+        admin_note: '',
+        proof_image_id: proofId,
+        created_at: nowIso,
+        updated_at: nowIso
+      };
+      appendRow_('Claims', claim);
+      saved = true;
+      return ok_({ claim: claim });
     });
-    if (!ms) return err_('NOT_FOUND', 'Milestone not found.');
-
-    const memberId = auth.member.member_id;
-    const pts = memberPoints_(memberId, monthKey).monthPoints;
-    if (pts < Number(ms.points_required)) {
-      return err_('NOT_ENOUGH_POINTS', 'You need ' + ms.points_required + ' lots this month to claim this reward.');
-    }
-
-    const dup = readTab_('Claims').some(function (c) {
-      return c.member_id === memberId && String(c.month_key) === String(monthKey) && c.milestone_id === milestoneId;
-    });
-    if (dup) return err_('DUPLICATE', 'Already claimed for this month.');
-
-    const nowIso = istNow_(now);
-    const claim = {
-      id: Utilities.getUuid(),
-      member_id: memberId,
-      month_key: monthKey,
-      milestone_id: milestoneId,
-      title_snapshot: ms.title,
-      status: 'pending',
-      admin_note: '',
-      proof_image_id: proofId,
-      created_at: nowIso,
-      updated_at: nowIso
-    };
-    appendRow_('Claims', claim);
-    sendTelegramAlert_('New reward claim: ' + (auth.member.name || auth.member.email) + ' (' + auth.member.mt5_id + ') — ' + ms.title + ' (' + monthKey + ')' + (proofId ? ' [Proof attached]' : ''));
-    return ok_({ claim: claim });
-  });
+  } finally {
+    if (proofId && !saved) trashClaimProof_(proofId);
+  }
+  if (res.ok) {
+    sendTelegramAlert_('New reward claim: ' + (auth.member.name || auth.member.email) + ' (' + auth.member.mt5_id + ') — ' + res.data.claim.title_snapshot + ' (' + monthKey + ')' + (proofId ? ' [Proof attached]' : ''));
+  }
+  return res;
 }
 
 function getLeaderboard(token) {
@@ -533,7 +559,7 @@ function getAnnouncements(token, offset) {
       title: c.title,
       body: c.body,
       link: safeHttps_(c.link),
-      imageUrl: c.image_id ? 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(c.image_id) : '',
+      imageUrl: driveImageUrl_(c.image_id),
       pinned: toBool_(c.pinned),
       createdAt: c.created_at
     };

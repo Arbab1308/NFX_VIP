@@ -119,7 +119,10 @@ function dailySeries_(monthKey, dailyMap, nowDate) {
 function milestoneStates_(monthPoints, milestones, claims, monthKey, canClaim) {
   const claimMap = {};
   (claims || []).forEach(function (c) {
-    if (String(c.month_key) === String(monthKey)) claimMap[c.milestone_id] = c;
+    if (String(c.month_key) !== String(monthKey)) return;
+    const cur = claimMap[c.milestone_id];
+    // A live claim beats declined ones; among declined ones the last row is the latest.
+    if (!cur || cur.status === 'rejected') claimMap[c.milestone_id] = c;
   });
 
   return (milestones || []).filter(function (m) {
@@ -134,6 +137,7 @@ function milestoneStates_(monthPoints, milestones, claims, monthKey, canClaim) {
     if (c) {
       state = c.status === 'fulfilled' ? 'received' : String(c.status);
       note = String(c.admin_note || '');
+      if (state === 'rejected' && canClaim && monthPoints >= req) state = 'ready';
     } else if (monthPoints >= req) {
       state = canClaim ? 'ready' : 'closed';
     }

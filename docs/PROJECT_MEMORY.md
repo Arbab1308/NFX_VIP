@@ -30,6 +30,7 @@ Private member portal for the **NFX | VIP 2.0** trading group. Members log in wi
   - `ADMIN_EMAILS` (comma-separated admin emails)
   - `SUPPORT_CONTACT` (`https://t.me/NitishFxEliteXBot`)
   - `OTP_PEPPER`, `WEBHOOK_SECRET` (auto-generated UUID pairs)
+  - `BREVO_API_KEY`, `MAIL_FROM` (optional; when both are set, login codes and claim emails go through Brevo, with Gmail as backup)
   - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (optional claim alerts)
 
 ---
@@ -37,7 +38,8 @@ Private member portal for the **NFX | VIP 2.0** trading group. Members log in wi
 ## 3. Repository Structure
 ```text
 d:\NITISH FX SIR\REWARD\
-├── AGENTS.md                 # Ponytail lazy senior dev rules
+├── AGENTS.md                 # Which skills to load + Ponytail rules
+├── .claude/skills/nfx-portal # Working guide for AI agents on this repo
 ├── README.md                 # Repo overview
 ├── DESIGN/                   # Design references for the UI
 ├── docs/
@@ -50,23 +52,23 @@ d:\NITISH FX SIR\REWARD\
 │   ├── Setup.js              # setupProject (owner-only initializer)
 │   ├── Db.js                 # 12-tab Sheet wrapper, LockService, formula escaping, IST helpers
 │   ├── Auth.js               # OTP, 48h member / 7d admin sessions, role & status guards
-│   ├── Notify.js             # GmailApp OTP/claim emails, failure logging, optional Telegram Bot alerts
+│   ├── Notify.js             # OTP/claim emails (Brevo if set, else Gmail), failure logging, optional Telegram Bot alerts
 │   ├── Points.js             # Lots totals, month math, milestones, levels
 │   ├── Member.js             # Member API + 84-day consistency grid + Drive proof upload
 │   ├── Admin.js              # Admin API + AuditLog + Drive image upload
-│   ├── Import.js             # CSV parser, 80KB chunked CacheService preview/apply for members, lots, verification
-│   ├── Index.html            # Shell, login, locked, confirm & claim-proof modals
-│   ├── Styles.html           # Obsidian / off-gold / off-white / beige SF Pro theme + Apple motion
+│   ├── Import.js             # CSV parser, 30k-character chunked CacheService preview/apply for members, lots, verification
+│   ├── Index.html            # Shell, login, locked, native confirm & claim dialogs
+│   ├── Styles.html           # Burgundy Ivory light theme (see DESIGN/DESIGN.md)
 │   ├── Core.html             # google.script.run wrapper, localStorage + window.name session, auth UI
-│   ├── Chart.html            # Two-panel SVG Month Chart + 12-week GitHub-style Consistency Grid
+│   ├── Chart.html            # Month chart (deadline, pace line, reward levels) + 12-week consistency calendar
 │   ├── MemberViews.html      # 7 member screens (Lots terminology, anonymized leaderboard)
 │   ├── AdminViews.html       # 10 admin screens (sticky tables, Approve/Decline claim flow)
-│   └── Logo.html             # Embedded 2.7KB base64 JPEG logo
+│   └── Logo.html             # Embedded light logo (base64 PNG)
 ├── preview/
 │   ├── build.py              # Compiles src/*.html + mock.js into preview/out/index.html
 │   └── mock.js               # Fake google.script.run + ?stress=1 (500 members) + ?role=admin
 └── tests/
-    ├── rules.test.js         # 12 unit tests (node --test with VM + GAS mocks)
+    ├── rules.test.js         # 27 unit tests (node --test with VM + GAS mocks)
     ├── stress.test.js        # 5,000-row CSV import & verification vs 100KB CacheService limit
     └── ui_check.py           # Playwright script (360/768/1440px)
 ```
@@ -92,20 +94,20 @@ All timestamps are IST ISO 8601 (`Asia/Kolkata`). Text cells are formatted as `@
 ---
 
 ## 5. Key Design & Feature Decisions
-- **Theme**: Deep warm obsidian (`#11100E` / `#1A1815`), champagne off-gold (`#D4AF7A` / `#C69C6D`), off-white ivory (`#F5F1EA`), warm beige (`#B8AE9E`), `SF Pro Text` font stack with `tabular-nums`, Apple `cubic-bezier(0.22, 1, 0.36, 1)` transitions (`prefers-reduced-motion` respected), pill buttons (`999px`).
+- **Theme**: Burgundy Ivory light theme, Cormorant Garamond + Inter, raised buttons, pressed inputs. Rules in `DESIGN/DESIGN.md`.
 - **Customer Dashboard**:
   - **Two-panel SVG Month Chart**: cumulative `lots` line + milestone levels above, daily bars below, crosshair + tap/hover tooltip, **Show as table** toggle.
   - **12-Week Consistency Grid**: GitHub-contributions-style Mon–Sun square grid (`Traded`, `No trade`, `No entry`) with streak & monthly % stats.
   - **Leaderboard**: Anonymized as `NFX VIP Member <rank>`, MT5 ID masked to last 2 digits (`••••••11`), ranked by `Lots`.
   - **Rewards run on lots**: monthly totals come from the `Lots` tab (CSV upload or CRM webhook) plus non-revoked `manual` rows in `Activity`. Journals, lessons and sessions add no lots.
-  - **Reward Claims**: Claim modal supports optional proof image upload (`JPG/PNG/WebP <= 2 MB` saved to Drive). Admin **Approve** uses a confirmation dialog (no reason required); **Decline** requires a decline reason.
+  - **Reward Claims**: Claim modal supports optional proof image upload (`JPG/PNG/WebP <= 2 MB` saved to Drive, private; admins open it through `adminGetClaimProof`). A declined claim can be sent again. Admin **Approve** uses a confirmation dialog (no reason required); **Decline** requires a decline reason.
 - **Security Rules**:
   - All private GAS helpers end in `_`.
   - Every public API except `requestOtp`, `requestAdminOtp`, `verifyOtp` validates session token first.
   - Every member call re-verifies `status === 'active'` and `verified === true`.
   - Admin sessions are only created via `requestAdminOtp` and re-check `ADMIN_EMAILS` on every call.
   - `setupProject` is owner-only. Frontend uses `textContent` only (zero `innerHTML`).
-  - Large CSV previews (>100 KB) use 80 KB `CacheService` chunking (`Import.js`).
+  - Large CSV previews (>100 KB) use 30,000-character `CacheService` chunks (`Import.js`).
 
 ---
 

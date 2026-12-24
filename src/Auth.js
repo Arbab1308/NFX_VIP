@@ -75,7 +75,7 @@ const UNKNOWN_OTP_DAILY_CAP_ = 100;
 const UNKNOWN_QUOTA_RESERVE_ = 20;
 
 function takeUnknownOtpSlot_() {
-  if (MailApp.getRemainingDailyQuota() < UNKNOWN_QUOTA_RESERVE_) return false;
+  if (!brevoReady_() && MailApp.getRemainingDailyQuota() < UNKNOWN_QUOTA_RESERVE_) return false;
   return withLock_(function () {
     const props = PropertiesService.getScriptProperties();
     const today = istDate_();
@@ -111,35 +111,9 @@ function createSession_(memberId, role, email, mt5Id, hours) {
   return token;
 }
 
-// TEMPORARY test accounts that log in without an OTP, for manual QA. Member portal only, never admin.
-// Each needs an active, verified member row with this exact email + MT5 ID.
-// Anyone who knows these pairs can open these test portals, so keep only fake data in them.
-const TEST_LOGINS_ = {
-  'test1.nfx@gmail.com': '550011',
-  'test2.nfx@gmail.com': '550022',
-  'test3.nfx@gmail.com': '550033'
-};
-
-function isTestLogin_(email, mt5Id) {
-  const e = String(email || '').trim().toLowerCase();
-  return TEST_LOGINS_.hasOwnProperty(e) && TEST_LOGINS_[e] === String(mt5Id || '').trim();
-}
-
 function requestOtp(email, mt5Id) {
   if (!isValidEmail_(email)) return err_('INVALID_EMAIL', 'Enter a valid email address.');
   if (!isValidMt5_(mt5Id)) return err_('INVALID_MT5', 'MT5 ID is digits only (5 to 12 digits).');
-  if (isTestLogin_(email, mt5Id)) {
-    const clean = email.trim().toLowerCase();
-    const mt5 = mt5Id.trim();
-    const m = readTab_('Members').find(function (r) {
-      return String(r.email || '').toLowerCase() === clean && String(r.mt5_id || '') === mt5;
-    });
-    if (m && m.status === 'active' && toBool_(m.verified)) {
-      const token = createSession_(m.member_id, 'member', clean, mt5, 48);
-      audit_(clean, 'TEST_LOGIN', m.member_id, { mt5_id: mt5 });
-      return ok_({ directLogin: true, token: token, role: 'member', mt5Id: mt5 });
-    }
-  }
   return issueOtp_(email, mt5Id.trim(), 'member');
 }
 
@@ -157,7 +131,11 @@ function verifyOtp(email, code) {
   const cleanCode = String(code || '').trim();
   if (!/^\d{6}$/.test(cleanCode)) return err_('INVALID_CODE', 'Enter the 6-digit code from your email.');
 
-  const clean = email.trim().toLowerCase();
+  // Locked so parallel guesses cannot share one try count or spend the same code twice.
+  return withLock_(function () { return checkOtp_(email.trim().toLowerCase(), cleanCode); });
+}
+
+function checkOtp_(clean, cleanCode) {
   const cache = CacheService.getScriptCache();
   const otpKey = 'otp:' + clean;
   const raw = cache.get(otpKey);

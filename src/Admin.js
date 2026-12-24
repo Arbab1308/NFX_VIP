@@ -46,30 +46,38 @@ function adminOverview(token) {
   });
 }
 
-function adminListMembers(token, query, statusFilter, page) {
-  const auth = requireSession_(token, ['admin']);
-  if (auth.error) return auth.error;
+function filterMembers_(query, statusFilter) {
   const q = String(query || '').trim().toLowerCase();
   const st = String(statusFilter || 'all').toLowerCase();
-  const p = Math.max(1, Number(page) || 1);
-
-  const filtered = readTab_('Members').filter(function (m) {
+  return readTab_('Members').filter(function (m) {
     if (st !== 'all' && m.status !== st) return false;
     if (!q) return true;
     return String(m.email).toLowerCase().indexOf(q) !== -1 ||
       String(m.name).toLowerCase().indexOf(q) !== -1 ||
       String(m.mt5_id).indexOf(q) !== -1;
-  });
-
-  const perPage = 50;
-  const total = filtered.length;
-  const start = (p - 1) * perPage;
-  const items = filtered.slice(start, start + perPage).map(function (m) {
+  }).map(function (m) {
     return {
       memberId: m.member_id, email: m.email, mt5Id: m.mt5_id, name: m.name,
       telegramUsername: m.telegram_username, status: m.status, verified: toBool_(m.verified)
     };
   });
+}
+
+function adminExportMembers(token, query, statusFilter) {
+  const auth = requireSession_(token, ['admin']);
+  if (auth.error) return auth.error;
+  return ok_({ items: filterMembers_(query, statusFilter) });
+}
+
+function adminListMembers(token, query, statusFilter, page) {
+  const auth = requireSession_(token, ['admin']);
+  if (auth.error) return auth.error;
+  const p = Math.max(1, Number(page) || 1);
+  const filtered = filterMembers_(query, statusFilter);
+  const perPage = 50;
+  const total = filtered.length;
+  const start = (p - 1) * perPage;
+  const items = filtered.slice(start, start + perPage);
 
   return ok_({ items: items, total: total, page: p, totalPages: Math.max(1, Math.ceil(total / perPage)) });
 }
@@ -157,11 +165,21 @@ function adminListContent(token, kind) {
   }).map(function (c) {
     return {
       id: c.id, kind: c.kind, title: c.title, body: c.body, link: c.link,
-      imageId: c.image_id, startsAt: c.starts_at, endsAt: c.ends_at,
+      imageId: c.image_id, imageUrl: driveImageUrl_(c.image_id), startsAt: c.starts_at, endsAt: c.ends_at,
       published: toBool_(c.published), pinned: toBool_(c.pinned), createdAt: c.created_at
     };
   });
   return ok_({ items: items });
+}
+
+// Returns the time as IST ISO, '' when blank, or null when it is not a valid time. No offset means IST.
+function normalizeTime_(v) {
+  let s = String(v || '').trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)) s += ':00+05:30';
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(s)) return null;
+  const ms = Date.parse(s);
+  return isRealDate_(s.slice(0, 10)) && !isNaN(ms) ? istNow_(new Date(ms)) : null;
 }
 
 function adminSaveContent(token, item) {
@@ -174,6 +192,13 @@ function adminSaveContent(token, item) {
   if (!title) return err_('INVALID_TITLE', 'Title is required.');
   const link = String(item.link || '').trim();
   if (link && !/^https:\/\/.+/i.test(link)) return err_('INVALID_LINK', 'Link must start with https://');
+  const startsAt = normalizeTime_(item.startsAt);
+  const endsAt = normalizeTime_(item.endsAt);
+  if (startsAt === null || endsAt === null) return err_('INVALID_TIME', 'Enter a valid date and time.');
+  if (item.kind === 'session') {
+    if (!startsAt || !endsAt) return err_('INVALID_TIME', 'A live session needs a start and an end time.');
+    if (endsAt <= startsAt) return err_('INVALID_TIME', 'The session must end after it starts.');
+  }
 
   return withLock_(function () {
     const all = readTab_('Content');
@@ -188,9 +213,10 @@ function adminSaveContent(token, item) {
       all[idx].body = String(item.body || '').trim();
       all[idx].link = link;
       all[idx].image_id = String(item.imageId || '');
-      all[idx].starts_at = String(item.startsAt || '');
-      all[idx].ends_at = String(item.endsAt || '');
+      all[idx].starts_at = startsAt;
+      all[idx].ends_at = endsAt;
       if (codeHash) all[idx].code_hash = codeHash;
+      if (item.published !== undefined) all[idx].published = Boolean(item.published);
       all[idx].pinned = Boolean(item.pinned);
       all[idx].updated_at = nowIso;
       writeTab_('Content', all);
@@ -201,8 +227,8 @@ function adminSaveContent(token, item) {
     const id = Utilities.getUuid();
     appendRow_('Content', {
       id: id, kind: item.kind, title: title, body: String(item.body || '').trim(),
-      link: link, image_id: String(item.imageId || ''), starts_at: String(item.startsAt || ''),
-      ends_at: String(item.endsAt || ''), code_hash: codeHash, published: Boolean(item.published),
+      link: link, image_id: String(item.imageId || ''), starts_at: startsAt,
+      ends_at: endsAt, code_hash: codeHash, published: Boolean(item.published),
       pinned: Boolean(item.pinned), created_at: nowIso, updated_at: nowIso
     });
     audit_(auth.session.email, 'CREATE_CONTENT', id, { kind: item.kind, title: title });
@@ -255,14 +281,17 @@ function adminUploadImage(token, base64, mime) {
   }
   const fId = file.getId();
   audit_(auth.session.email, 'UPLOAD_IMAGE', fId, {});
-  return ok_({ fileId: fId, url: 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(fId) });
+  return ok_({ fileId: fId, url: driveImageUrl_(fId) });
 }
 
 function adminGetRules(token) {
   const auth = requireSession_(token, ['admin']);
   if (auth.error) return auth.error;
   return ok_({
-    milestones: readTab_('Milestones'),
+    milestones: readTab_('Milestones').map(function (m) {
+      m.active = toBool_(m.active);
+      return m;
+    }),
     levels: readTab_('Levels')
   });
 }
@@ -280,7 +309,7 @@ function adminSaveRules(token, milestones, levels) {
         points_required: Math.max(0.01, round2_(m.points_required) || 100),
         title: String(m.title || '').trim() || 'Reward',
         description: String(m.description || '').trim(),
-        active: m.active !== false,
+        active: m.active === undefined || toBool_(m.active),
         sort: i + 1
       };
     });
@@ -309,13 +338,35 @@ function adminListClaims(token, statusFilter) {
     return {
       id: c.id, monthKey: c.month_key, title: c.title_snapshot, status: c.status,
       adminNote: c.admin_note || '',
-      proofUrl: c.proof_image_id ? 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(c.proof_image_id) : '',
+      hasProof: Boolean(c.proof_image_id),
       memberEmail: m.email || '', memberName: m.name || '',
       mt5Id: m.mt5_id || '', createdAt: c.created_at
     };
   });
   return ok_({ items: items });
 }
+
+function adminGetClaimProof(token, claimId) {
+  const auth = requireSession_(token, ['admin']);
+  if (auth.error) return auth.error;
+  const claim = readTab_('Claims').find(function (c) { return c.id === claimId; });
+  if (!claim) return err_('NOT_FOUND', 'Claim not found.');
+  if (!claim.proof_image_id) return err_('NOT_FOUND', 'This claim has no proof image.');
+  try {
+    const file = DriveApp.getFileById(claim.proof_image_id);
+    if (file.isTrashed()) return err_('NOT_FOUND', 'The proof image was deleted from Drive.');
+    const blob = file.getBlob();
+    return ok_({ dataUrl: 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes()) });
+  } catch (e) {
+    console.error('Claim proof read failed:', e);
+    return err_('NOT_FOUND', 'The proof image could not be opened in Drive.');
+  }
+}
+
+const CLAIM_TRANSITIONS_ = {
+  pending: ['approved', 'rejected', 'fulfilled'],
+  approved: ['fulfilled', 'rejected']
+};
 
 function adminUpdateClaim(token, claimId, status, note) {
   const auth = requireSession_(token, ['admin']);
@@ -328,20 +379,27 @@ function adminUpdateClaim(token, claimId, status, note) {
     return err_('NOTE_REQUIRED', 'A decline reason is required when declining a claim.');
   }
 
-  return withLock_(function () {
+  let mail = null;
+  const res = withLock_(function () {
     const claims = readTab_('Claims');
     const idx = claims.findIndex(function (c) { return c.id === claimId; });
     if (idx === -1) return err_('NOT_FOUND', 'Claim not found.');
+    const from = claims[idx].status;
+    if ((CLAIM_TRANSITIONS_[from] || []).indexOf(status) === -1) {
+      return err_('INVALID_TRANSITION', 'A claim that is ' + from + ' cannot be changed to ' + status + '.');
+    }
     claims[idx].status = status;
     claims[idx].admin_note = cleanNote;
     claims[idx].updated_at = istNow_();
     writeTab_('Claims', claims);
 
     const m = readTab_('Members').find(function (x) { return x.member_id === claims[idx].member_id; });
-    if (m && m.email) sendClaimEmail_(m.email, claims[idx].title_snapshot, status, cleanNote);
+    if (m && m.email) mail = { to: m.email, title: claims[idx].title_snapshot };
     audit_(auth.session.email, 'UPDATE_CLAIM', claimId, { status: status, note: cleanNote });
     return ok_({});
   });
+  if (mail) sendClaimEmail_(mail.to, mail.title, status, cleanNote);
+  return res;
 }
 
 function adminListActivity(token, memberId, monthKey) {
@@ -360,7 +418,7 @@ function adminListActivity(token, memberId, monthKey) {
     return {
       id: a.id, memberId: a.member_id, memberLabel: (m.name || m.email || a.member_id) + ' (' + (m.mt5_id || '') + ')',
       type: a.type, points: round2_(a.points), localDate: a.local_date, monthKey: a.month_key,
-      revokedAt: a.revoked_at, revokeReason: a.revoke_reason
+      reason: a.ref_id, revokedAt: a.revoked_at, revokeReason: a.revoke_reason
     };
   });
   return ok_({ items: items });

@@ -1,6 +1,6 @@
 function cachePutLarge_(key, obj, ttl) {
   const json = JSON.stringify(obj);
-  const chunkSize = 80000;
+  const chunkSize = 30000; // the 100 KB cache limit is in bytes, and Hindi text takes 3 bytes per character
   const count = Math.ceil(json.length / chunkSize);
   const cache = CacheService.getScriptCache();
   const entries = {};
@@ -55,6 +55,21 @@ function parseCsv_(text) {
   return rows.filter(function (r) { return r.some(function (c) { return c !== ''; }); });
 }
 
+// Blank fields in a CSV item keep the member's current value.
+function mergeImport_(cur, item) {
+  const c = cur || { name: '', telegram_username: '', status: 'active' };
+  return {
+    email: item.email, mt5Id: item.mt5Id, name: item.name || String(c.name),
+    telegramUsername: item.telegramUsername || String(c.telegram_username), status: item.status || c.status
+  };
+}
+
+function countIds_(ids) {
+  const counts = {};
+  ids.forEach(function (id) { counts[id] = (counts[id] || 0) + 1; });
+  return counts;
+}
+
 function adminPreviewImport(token, csvText) {
   const auth = requireSession_(token, ['admin']);
   if (auth.error) return auth.error;
@@ -78,7 +93,8 @@ function adminPreviewImport(token, csvText) {
   existing.forEach(function (m) { byEmail[String(m.email).toLowerCase()] = m; });
 
   const seenEmails = {};
-  const added = [], changed = [], unchanged = [], errors = [];
+  const parsed = [], added = [], changed = [], shownChanged = [], errors = [];
+  let unchangedCount = 0;
 
   for (let r = 1; r < rows.length; r++) {
     const line = rows[r];
@@ -86,28 +102,43 @@ function adminPreviewImport(token, csvText) {
     const mt5Id = String(line[idx.mt5] || '').trim();
     const name = idx.name !== -1 ? String(line[idx.name] || '').trim() : '';
     const tg = idx.tg !== -1 ? String(line[idx.tg] || '').trim() : '';
-    const status = idx.status !== -1 && line[idx.status] ? String(line[idx.status]).trim().toLowerCase() : 'active';
+    const status = idx.status !== -1 && line[idx.status] ? String(line[idx.status]).trim().toLowerCase() : '';
 
     if (!isValidEmail_(email)) { errors.push('Row ' + (r + 1) + ': invalid email'); continue; }
     if (!isValidMt5_(mt5Id)) { errors.push('Row ' + (r + 1) + ': invalid MT5 ID'); continue; }
-    if (status !== 'active' && status !== 'blocked') { errors.push('Row ' + (r + 1) + ': invalid status'); continue; }
+    if (status && status !== 'active' && status !== 'blocked') { errors.push('Row ' + (r + 1) + ': invalid status'); continue; }
     if (seenEmails[email]) { errors.push('Row ' + (r + 1) + ': duplicate email in CSV'); continue; }
     seenEmails[email] = true;
 
-    const item = { email: email, mt5Id: mt5Id, name: name, telegramUsername: tg, status: status };
-    const cur = byEmail[email];
-    if (!cur) {
-      added.push(item);
-    } else if (String(cur.mt5_id) !== mt5Id || String(cur.name) !== name || String(cur.telegram_username) !== tg || cur.status !== status) {
-      changed.push(item);
-    } else {
-      unchanged.push(item);
-    }
+    parsed.push({ line: r + 1, item: { email: email, mt5Id: mt5Id, name: name, telegramUsername: tg, status: status } });
   }
+
+  // MT5 IDs as they would stand after the import, so two members may swap IDs.
+  const idCounts = countIds_(existing.filter(function (m) {
+    return !seenEmails[String(m.email).toLowerCase()];
+  }).map(function (m) { return String(m.mt5_id); }).concat(parsed.map(function (p) { return p.item.mt5Id; })));
+
+  parsed.forEach(function (p) {
+    const item = p.item;
+    if (idCounts[item.mt5Id] > 1) {
+      errors.push('Row ' + p.line + ': MT5 ID ' + item.mt5Id + ' is used by more than one member');
+      return;
+    }
+    const cur = byEmail[item.email];
+    const next = mergeImport_(cur, item);
+    if (!cur) {
+      added.push(next);
+    } else if (String(cur.mt5_id) !== next.mt5Id || String(cur.name) !== next.name || String(cur.telegram_username) !== next.telegramUsername || cur.status !== next.status) {
+      changed.push(item); // raw, so apply merges onto the row as it is then
+      shownChanged.push(next);
+    } else {
+      unchangedCount++;
+    }
+  });
 
   const previewId = Utilities.getUuid();
   cachePutLarge_('imp:' + previewId, { added: added, changed: changed, errors: errors }, 900);
-  return ok_({ previewId: previewId, added: added.slice(0, 100), changed: changed.slice(0, 100), addedCount: added.length, changedCount: changed.length, unchangedCount: unchanged.length, errors: errors.slice(0, 100), errorCount: errors.length });
+  return ok_({ previewId: previewId, added: added.slice(0, 100), changed: shownChanged.slice(0, 100), addedCount: added.length, changedCount: changed.length, unchangedCount: unchangedCount, errors: errors.slice(0, 100), errorCount: errors.length });
 }
 
 function adminApplyImport(token, previewId) {
@@ -126,10 +157,11 @@ function adminApplyImport(token, previewId) {
     data.changed.forEach(function (item) {
       const i = byEmail[item.email];
       if (i !== undefined) {
-        all[i].mt5_id = item.mt5Id;
-        all[i].name = item.name;
-        all[i].telegram_username = item.telegramUsername;
-        all[i].status = item.status;
+        const next = mergeImport_(all[i], item);
+        all[i].mt5_id = next.mt5Id;
+        all[i].name = next.name;
+        all[i].telegram_username = next.telegramUsername;
+        all[i].status = next.status;
         all[i].updated_at = nowIso;
       }
     });
@@ -143,6 +175,10 @@ function adminApplyImport(token, previewId) {
         });
       }
     });
+
+    const idCounts = countIds_(all.map(function (m) { return String(m.mt5_id); }));
+    const clash = data.added.concat(data.changed).find(function (item) { return idCounts[item.mt5Id] > 1; });
+    if (clash) return err_('DUPLICATE', 'MT5 ID ' + clash.mt5Id + ' is now used by another member. Run preview again.');
 
     writeTab_('Members', all);
     cacheRemoveLarge_('imp:' + previewId);
@@ -187,7 +223,7 @@ function adminPreviewVerification(token, csvText, columnName) {
     knownMt5[id] = true;
     const isVer = toBool_(m.verified);
     if (isVer) currentlyVerifiedCount += 1;
-    const inFile = Boolean(idSet[id]) || isTestLogin_(m.email, id);
+    const inFile = Boolean(idSet[id]);
     if (inFile && !isVer) {
       newlyVerified.push({ memberId: m.member_id, name: m.name || m.email, mt5Id: id });
     } else if (!inFile && isVer) {
@@ -235,7 +271,7 @@ function adminApplyVerification(token, previewId, confirmedSecond) {
     let removed = 0;
 
     for (let i = 0; i < all.length; i++) {
-      const inFile = Boolean(data.idSet[String(all[i].mt5_id || '')]) || isTestLogin_(all[i].email, all[i].mt5_id);
+      const inFile = Boolean(data.idSet[String(all[i].mt5_id || '')]);
       const wasVer = toBool_(all[i].verified);
       if (inFile && !wasVer) {
         all[i].verified = true;
@@ -266,29 +302,36 @@ function adminApplyVerification(token, previewId, confirmedSecond) {
 
 function parseTradeDate_(v) {
   const s = String(v || '').trim();
-  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  let iso = '';
+  let m = /^(\d{4})([-.\/])(\d{2})\2(\d{2})(?!\d)/.exec(s); // a time may follow
+  if (m) iso = m[1] + '-' + m[3] + '-' + m[4];
   m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(s); // DD/MM/YYYY
-  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
-  return '';
+  if (m) iso = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  return iso && isRealDate_(iso) ? iso : '';
 }
 
 function normalizeLotRows_(rows) {
   const totals = {};
   const errors = [];
+  const badKeys = {}; // a day with one bad row is skipped whole: a partial total must not replace the stored one
   rows.forEach(function (r, i) {
     const label = 'Row ' + (r.line || i + 1) + ': ';
     const mt5 = String(r.mt5_id || '').trim();
     const date = parseTradeDate_(r.date);
-    const lots = Number(String(r.lots || '').replace(/,/g, ''));
+    const lotsText = r.lots === undefined || r.lots === null ? '' : String(r.lots).trim();
+    // Commas only as thousands separators: "1,5" must not be read as 15.
+    const lots = Number(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(lotsText) ? lotsText.replace(/,/g, '') : lotsText);
     if (!isValidMt5_(mt5)) return errors.push(label + 'invalid MT5 ID "' + mt5 + '"');
-    if (!date) return errors.push(label + 'invalid date "' + r.date + '" (use YYYY-MM-DD or DD/MM/YYYY)');
-    if (!isFinite(lots) || lots < 0 || lots > 100000) return errors.push(label + 'invalid lots "' + r.lots + '"');
+    if (!date) return errors.push(label + 'invalid date "' + r.date + '" (use YYYY-MM-DD, YYYY.MM.DD or DD/MM/YYYY)');
     const key = mt5 + '|' + date;
+    if (!lotsText || !isFinite(lots) || lots < 0 || lots > 100000) {
+      badKeys[key] = true;
+      return errors.push(label + (lotsText ? 'invalid lots "' + r.lots + '"' : 'lots is missing'));
+    }
     totals[key] = round2_((totals[key] || 0) + lots);
   });
   return {
-    rows: Object.keys(totals).map(function (k) {
+    rows: Object.keys(totals).filter(function (k) { return !badKeys[k]; }).map(function (k) {
       const p = k.split('|');
       return { mt5_id: p[0], trade_date: p[1], lots: totals[k] };
     }),

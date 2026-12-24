@@ -9,73 +9,73 @@
 <body data-support="<?= supportContact ?>">
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <!-- 7.1 Login -->
+  <!-- Login -->
   <main id="view-login" class="auth-wrap">
     <section class="panel" aria-labelledby="login-heading">
-      <div class="brand-row">
+      <div class="panel-art night">
         <?!= include_('Logo') ?>
-        <div>
-          <h1 id="login-heading" class="brand-title">NFX | VIP 2.0</h1>
-          <p class="brand-sub">VIP lots &amp; rewards portal</p>
-        </div>
+        <h1 id="login-heading" class="brand-title">NFX | VIP 2.0</h1>
+        <p class="field-hint">VIP lots &amp; rewards portal</p>
+        <svg class="auth-path" viewBox="0 0 520 340" preserveAspectRatio="none" aria-hidden="true">
+          <path class="drop" d="M150 262V340M290 190V340M420 92V340" vector-effect="non-scaling-stroke"/>
+          <path class="route" pathLength="1" d="M0 310C70 300 100 270 150 262S240 226 290 190 370 130 420 92 490 40 520 18"/>
+        </svg>
       </div>
+      <div class="panel-form">
+        <form id="login-step-1" novalidate>
+          <div class="field">
+            <label for="login-email">Email address</label>
+            <input id="login-email" type="email" autocomplete="email" required aria-describedby="login-err-1">
+          </div>
+          <div id="mt5-field-wrap" class="field">
+            <label for="login-mt5">MT5 account ID</label>
+            <input id="login-mt5" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" aria-describedby="login-mt5-hint login-err-1">
+            <span id="login-mt5-hint" class="field-hint">5 to 12 digits only</span>
+          </div>
+          <div id="login-err-1" class="field-error" role="alert"></div>
+          <div class="actions-row">
+            <button id="btn-send-code" class="btn btn-primary" type="submit">Send code</button>
+            <button id="btn-toggle-admin" class="btn btn-link" type="button">Admin login</button>
+            <a id="link-support" class="btn btn-link hidden" target="_blank" rel="noopener noreferrer">Contact admin</a>
+          </div>
+        </form>
 
-      <div id="login-step-1">
-        <div class="field">
-          <label for="login-email">Email address</label>
-          <input id="login-email" type="email" autocomplete="email" required>
-        </div>
-        <div id="mt5-field-wrap" class="field">
-          <label for="login-mt5">MT5 account ID</label>
-          <input id="login-mt5" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off">
-          <span class="field-hint">5 to 12 digits only</span>
-        </div>
-        <div id="login-err-1" class="field-error" role="alert"></div>
-        <div class="actions-row">
-          <button id="btn-send-code" class="btn btn-primary" type="button">Send code</button>
-          <button id="btn-toggle-admin" class="btn btn-link" type="button">Admin login</button>
-          <a id="link-support" class="btn btn-link hidden" target="_blank" rel="noopener noreferrer">Contact admin</a>
-        </div>
-      </div>
-
-      <div id="login-step-2" class="hidden">
-        <p id="otp-sent-msg" class="field-hint"></p>
-        <div class="field">
-          <label for="login-code">Six-digit code</label>
-          <input id="login-code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
-        </div>
-        <div id="login-err-2" class="field-error" role="alert"></div>
-        <div class="actions-row">
-          <button id="btn-verify-code" class="btn btn-primary" type="button">Verify and log in</button>
-          <button id="btn-resend" class="btn" type="button">Resend code</button>
-          <button id="btn-change-details" class="btn btn-link" type="button">Change details</button>
-        </div>
+        <form id="login-step-2" class="hidden" novalidate>
+          <p id="otp-sent-msg" class="field-hint" style="margin-bottom:20px"></p>
+          <div class="field">
+            <label for="login-code">Six-digit code</label>
+            <input id="login-code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-describedby="login-err-2">
+          </div>
+          <div id="login-err-2" class="field-error" role="alert"></div>
+          <div class="actions-row">
+            <button id="btn-verify-code" class="btn btn-primary" type="submit">Verify and log in</button>
+            <button id="btn-resend" class="btn" type="button">Resend code</button>
+            <button id="btn-change-details" class="btn btn-link" type="button">Change details</button>
+          </div>
+        </form>
       </div>
     </section>
   </main>
 
-  <!-- 7.1a Locked / Not verified -->
+  <!-- Locked / not verified -->
   <main id="view-locked" class="auth-wrap hidden">
-    <section class="panel" aria-labelledby="locked-heading">
-      <div class="brand-row">
+    <section class="panel panel-solo" aria-labelledby="locked-heading">
+      <div class="panel-form">
         <?!= include_('Logo') ?>
-        <div>
-          <h1 id="locked-heading" class="brand-title">Your dashboard is locked</h1>
-          <p class="brand-sub">NFX | VIP 2.0</p>
+        <h1 id="locked-heading" class="view-title" style="margin-top:20px">Your dashboard is locked</h1>
+        <p id="locked-desc"></p>
+        <div id="locked-err" class="field-error" role="alert"></div>
+        <div class="actions-row">
+          <a class="btn btn-primary" href="https://t.me/NitishFxEliteXBot" target="_blank" rel="noopener noreferrer">Verify on Telegram</a>
+          <button id="btn-recheck" class="btn" type="button">Check again</button>
+          <button id="btn-locked-change" class="btn btn-link" type="button">Change details</button>
+          <button id="btn-locked-logout" class="btn btn-link" type="button">Log out</button>
         </div>
-      </div>
-      <p id="locked-desc"></p>
-      <div id="locked-err" class="field-error" role="alert"></div>
-      <div class="actions-row">
-        <a class="btn btn-primary" href="https://t.me/NitishFxEliteXBot" target="_blank" rel="noopener noreferrer">Verify on Telegram</a>
-        <button id="btn-recheck" class="btn" type="button">Check again</button>
-        <button id="btn-locked-change" class="btn btn-link" type="button">Change details</button>
-        <button id="btn-locked-logout" class="btn btn-link" type="button">Log out</button>
       </div>
     </section>
   </main>
 
-  <!-- App Shell (Member & Admin views added in Phases 2 & 3) -->
+  <!-- App shell -->
   <div id="view-shell" class="app-shell hidden">
     <header class="topbar">
       <div class="topbar-left">
@@ -92,46 +92,38 @@
       <main id="main-view" class="main-content"></main>
     </div>
     <nav id="bottom-nav" class="bottom-nav" aria-label="Mobile navigation"></nav>
-    <div id="more-sheet" class="more-sheet hidden">
-      <button class="nav-item" type="button" onclick="openMemberTab('leaderboard')">Leaderboard</button>
-      <button class="nav-item" type="button" onclick="openMemberTab('announcements')">Announcements</button>
-      <button class="nav-item" type="button" onclick="openMemberTab('profile')">Profile</button>
-    </div>
+    <div id="more-sheet" class="more-sheet hidden"></div>
   </div>
 
   <!-- Confirm dialog -->
-  <div id="dialog-backdrop" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-    <div class="dialog-box">
-      <h2 id="dialog-title"></h2>
-      <div id="dialog-reason-wrap" class="field hidden">
-        <label for="dialog-reason">Reason</label>
-        <input id="dialog-reason" type="text" maxlength="300">
-        <div id="dialog-reason-err" class="field-error" role="alert"></div>
-      </div>
-      <div class="actions-row">
-        <button id="dialog-confirm" class="btn btn-primary" type="button"></button>
-        <button id="dialog-cancel" class="btn" type="button">Stay</button>
-      </div>
+  <dialog id="confirm-dialog" aria-labelledby="dialog-title">
+    <h2 id="dialog-title"></h2>
+    <div id="dialog-reason-wrap" class="field hidden">
+      <label for="dialog-reason">Reason</label>
+      <input id="dialog-reason" type="text" maxlength="300" aria-describedby="dialog-reason-err">
+      <div id="dialog-reason-err" class="field-error" role="alert"></div>
     </div>
-  </div>
+    <div class="actions-row">
+      <button id="dialog-confirm" class="btn btn-primary" type="button"></button>
+      <button id="dialog-cancel" class="btn" type="button">Cancel</button>
+    </div>
+  </dialog>
 
-  <!-- Claim Reward dialog with optional lot proof screenshot -->
-  <div id="claim-backdrop" class="dialog-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="claim-title">
-    <div class="dialog-box">
-      <h2 id="claim-title"></h2>
-      <p id="claim-subtitle" class="field-hint"></p>
-      <div class="field">
-        <label for="claim-proof">Upload lot proof screenshot (closed positions / dashboard, max 2 MB, optional)</label>
-        <input id="claim-proof" type="file" accept="image/jpeg,image/png,image/webp">
-        <span id="claim-proof-status" class="field-hint"></span>
-      </div>
-      <div id="claim-err" class="field-error" role="alert"></div>
-      <div class="actions-row">
-        <button id="claim-confirm" class="btn btn-primary" type="button">Claim reward</button>
-        <button id="claim-cancel" class="btn" type="button">Cancel</button>
-      </div>
+  <!-- Claim reward dialog with optional lot proof screenshot -->
+  <dialog id="claim-dialog" aria-labelledby="claim-title">
+    <h2 id="claim-title"></h2>
+    <p id="claim-subtitle" class="field-hint" style="margin-bottom:20px"></p>
+    <div class="field">
+      <label for="claim-proof">Upload lot proof screenshot (closed positions / dashboard, max 2 MB, optional)</label>
+      <input id="claim-proof" type="file" accept="image/jpeg,image/png,image/webp">
+      <span id="claim-proof-status" class="field-hint"></span>
     </div>
-  </div>
+    <div id="claim-err" class="field-error" role="alert"></div>
+    <div class="actions-row">
+      <button id="claim-confirm" class="btn btn-primary" type="button">Claim reward</button>
+      <button id="claim-cancel" class="btn" type="button">Cancel</button>
+    </div>
+  </dialog>
 
   <?!= include_('Core') ?>
   <?!= include_('Chart') ?>
