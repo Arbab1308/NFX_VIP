@@ -7,17 +7,14 @@
     mt5Hint: '5 to 12 digits only',
     sendCode: 'Send code',
     sendingCode: 'Sending code...',
-    codeLabel: 'Six-digit code',
     verifyLogin: 'Verify and log in',
     verifying: 'Verifying...',
     resendCode: 'Resend code',
     changeDetails: 'Change details',
-    adminLogin: 'Admin login',
-    memberLogin: 'Member login',
     contactAdmin: 'Contact admin',
     invalidEmail: 'Enter a valid email address.',
     invalidMt5: 'MT5 ID is digits only (5 to 12 digits).',
-    invalidCode: 'Enter the 6-digit code.',
+    invalidCode: 'Enter the full code from your email.',
     lockedTitle: 'Your dashboard is locked',
     lockedBodyPrefix: 'MT5 ID ',
     lockedBodySuffix: ' is not verified yet. Verify on our Telegram bot.',
@@ -35,7 +32,6 @@
     token: null,
     role: null,
     mt5Id: '',
-    purpose: 'member',
     countdownTimer: null,
     supportContact: ''
   };
@@ -325,7 +321,6 @@
   function initLogin() {
     const emailEl = el('login-email');
     const mt5El = el('login-mt5');
-    const mt5Wrap = el('mt5-field-wrap');
     const codeEl = el('login-code');
     const step1 = el('login-step-1');
     const step2 = el('login-step-2');
@@ -333,20 +328,12 @@
     const err2 = el('login-err-2');
     const sendBtn = el('btn-send-code');
     const verifyBtn = el('btn-verify-code');
-    const toggleBtn = el('btn-toggle-admin');
 
     if (App.supportContact && App.supportContact.indexOf('https://') === 0) {
       const link = el('link-support');
       link.href = App.supportContact;
       link.classList.remove('hidden');
     }
-
-    toggleBtn.onclick = function () {
-      App.purpose = App.purpose === 'member' ? 'admin' : 'member';
-      mt5Wrap.classList.toggle('hidden', App.purpose === 'admin');
-      setText(toggleBtn, App.purpose === 'admin' ? STRINGS.memberLogin : STRINGS.adminLogin);
-      setText(err1, '');
-    };
 
     function sendCode(btn, idleLabel) {
       setText(err1, '');
@@ -357,15 +344,14 @@
         setText(err1, STRINGS.invalidEmail);
         return;
       }
-      if (App.purpose === 'member' && !/^\d{5,12}$/.test(mt5)) {
+      // The server decides what a blank MT5 ID means.
+      if (mt5 && !/^\d{5,12}$/.test(mt5)) {
         setText(err1, STRINGS.invalidMt5);
         return;
       }
       App.mt5Id = mt5;
       setBusy(btn, true, STRINGS.sendingCode, idleLabel);
-      const fn = App.purpose === 'admin' ? 'requestAdminOtp' : 'requestOtp';
-      const args = App.purpose === 'admin' ? [email] : [email, mt5];
-      callApi(fn, args, function (data) {
+      callApi('requestOtp', [email, mt5], function (data) {
         setBusy(btn, false, STRINGS.sendingCode, idleLabel);
         step1.classList.add('hidden');
         step2.classList.remove('hidden');
@@ -393,7 +379,7 @@
       if (verifyBtn.disabled) return;
       setText(err2, '');
       const code = codeEl.value.trim();
-      if (!/^\d{6}$/.test(code)) {
+      if (!/^(\d{6}|\d{8})$/.test(code)) {
         setText(err2, STRINGS.invalidCode);
         return;
       }

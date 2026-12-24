@@ -51,7 +51,7 @@ d:\NITISH FX SIR\REWARD\
 │   ├── Code.js               # doGet, include_, doPost (CRM lots webhook)
 │   ├── Setup.js              # setupProject (owner-only initializer)
 │   ├── Db.js                 # 12-tab Sheet wrapper, LockService, formula escaping, IST helpers
-│   ├── Auth.js               # OTP, 48h member / 7d admin sessions, role & status guards
+│   ├── Auth.js               # OTP, 48h member / 12h admin sessions, role & status guards
 │   ├── Notify.js             # OTP/claim emails (Gmail, with Brevo as backup if set), failure logging, optional Telegram Bot alerts
 │   ├── Points.js             # Lots totals, month math, milestones, levels
 │   ├── Member.js             # Member API + 84-day consistency grid + Drive proof upload
@@ -103,9 +103,9 @@ All timestamps are IST ISO 8601 (`Asia/Kolkata`). Text cells are formatted as `@
   - **Reward Claims**: Claim modal supports optional proof image upload (`JPG/PNG/WebP <= 2 MB` saved to Drive, private; admins open it through `adminGetClaimProof`). A declined claim can be sent again. Admin **Approve** uses a confirmation dialog (no reason required); **Decline** requires a decline reason.
 - **Security Rules**:
   - All private GAS helpers end in `_`.
-  - Every public API except `requestOtp`, `requestAdminOtp`, `verifyOtp` validates session token first.
+  - Every public API except `requestOtp`, `verifyOtp` validates session token first.
   - Every member call re-verifies `status === 'active'` and `verified === true`.
-  - Admin sessions are only created via `requestAdminOtp` and re-check `ADMIN_EMAILS` on every call.
+  - An `ADMIN_EMAILS` address with a blank MT5 ID starts an admin login (8-digit code, 12h session, logged in AuditLog); there is no admin button. Admin sessions re-check `ADMIN_EMAILS` on every call.
   - `setupProject` is owner-only. Frontend uses `textContent` only (zero `innerHTML`).
   - Large CSV previews (>100 KB) use 30,000-character `CacheService` chunks (`Import.js`).
 

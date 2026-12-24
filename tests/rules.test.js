@@ -173,7 +173,7 @@ test('OTP expiry, 6th wrong try, pending isolation, and admin-only purpose', () 
   const ctx = createGasContext();
   // Member OTP with wrong MT5 stays pending and cannot call getHome
   ctx.requestOtp('admin@nitishfx.com', '1111111');
-  const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const code = ctx.sentEmails.pop().body.match(/\d{6,8}/)[0];
   const v = ctx.verifyOtp('admin@nitishfx.com', code);
   assert.equal(v.ok, true);
   assert.equal(v.data.role, 'pending');
@@ -184,7 +184,7 @@ test('OTP expiry, 6th wrong try, pending isolation, and admin-only purpose', () 
   // 5 wrong tries locks out OTP
   ctx.setNowMs(Date.parse('2026-12-13T10:05:00Z'));
   ctx.requestOtp('admin@nitishfx.com', '9990001');
-  const realCode = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const realCode = ctx.sentEmails.pop().body.match(/\d{6,8}/)[0];
   const bad = realCode === '000000' ? '000001' : '000000';
   // The try count is updated under the lock, so parallel guesses cannot share one
   const taken = ctx.lock.taken;
@@ -198,7 +198,7 @@ test('OTP expiry, 6th wrong try, pending isolation, and admin-only purpose', () 
 test('duplicate journal blocked and removed MT5 ID loses access immediately', () => {
   const ctx = createGasContext();
   ctx.requestOtp('admin@nitishfx.com', '9990001');
-  const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const code = ctx.sentEmails.pop().body.match(/\d{6,8}/)[0];
   const tok = ctx.verifyOtp('admin@nitishfx.com', code).data.token;
 
   const entry = {
@@ -235,7 +235,7 @@ test('duplicate journal blocked and removed MT5 ID loses access immediately', ()
   assert.equal(locked.code, 'LOCKED');
 });
 
-test('security: anonymous setupProject refused, member calling admin refused, admin-only via requestAdminOtp', () => {
+test('security: anonymous setupProject refused, member calling admin refused, admin login only for admin emails', () => {
   const anonCtx = createGasContext({ activeEmail: '' });
   const res = anonCtx.setupProject();
   assert.equal(res.ok, false);
@@ -243,7 +243,7 @@ test('security: anonymous setupProject refused, member calling admin refused, ad
 
   const ctx = createGasContext();
   ctx.requestOtp('admin@nitishfx.com', '9990001');
-  const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const code = ctx.sentEmails.pop().body.match(/\d{6,8}/)[0];
   const mTok = ctx.verifyOtp('admin@nitishfx.com', code).data.token;
   const admRes = ctx.adminOverview(mTok);
   assert.equal(admRes.ok, false);
@@ -253,8 +253,8 @@ test('security: anonymous setupProject refused, member calling admin refused, ad
 test('import & daily verification: no duplicates, empty rejected, >30% removal requires second confirm', () => {
   const ctx = createGasContext();
   ctx.setNowMs(Date.parse('2026-12-13T10:02:00Z'));
-  ctx.requestAdminOtp('admin@nitishfx.com');
-  const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  ctx.requestOtp('admin@nitishfx.com', '');
+  const code = ctx.sentEmails.pop().body.match(/\d{6,8}/)[0];
   const admTok = ctx.verifyOtp('admin@nitishfx.com', code).data.token;
 
   const csv = 'email,mt5_id,name,telegram_username,status\n' +
@@ -294,7 +294,7 @@ test('import & daily verification: no duplicates, empty rejected, >30% removal r
 test('every login requires OTP, rate limits (60s/5hr) enforced, anonymized leaderboard, and claim approve/decline', () => {
   const ctx = createGasContext();
   ctx.requestOtp('admin@nitishfx.com', '9990001');
-  const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const code = ctx.sentEmails.pop().body.match(/\d{6,8}/)[0];
   const v = ctx.verifyOtp('admin@nitishfx.com', code);
   assert.equal(v.ok, true);
 
@@ -310,7 +310,7 @@ test('every login requires OTP, rate limits (60s/5hr) enforced, anonymized leade
   assert.equal(req2.ok, true);
   assert.notEqual(req2.data.directLogin, true);
   assert.equal(ctx.sentEmails.length, prevEmails + 1);
-  const code2 = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const code2 = ctx.sentEmails.pop().body.match(/\d{6,8}/)[0];
   const v2 = ctx.verifyOtp('admin@nitishfx.com', code2);
   assert.equal(v2.ok, true);
   const tok = v2.data.token;
@@ -324,8 +324,8 @@ test('every login requires OTP, rate limits (60s/5hr) enforced, anonymized leade
 
   // Admin approve requires no reason; decline requires reason
   ctx.setNowMs(Date.parse('2026-12-13T10:03:00Z'));
-  ctx.requestAdminOtp('admin@nitishfx.com');
-  const aCode = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  ctx.requestOtp('admin@nitishfx.com', '');
+  const aCode = ctx.sentEmails.pop().body.match(/\d{6,8}/)[0];
   const aTok = ctx.verifyOtp('admin@nitishfx.com', aCode).data.token;
   ctx.adminAddPoints(aTok, ctx.readTab_('Members')[0].member_id, 120, 'Test lots');
   const cl = ctx.claimReward(tok, '2026-12', 'm-100');
@@ -354,7 +354,7 @@ test('every login requires OTP, rate limits (60s/5hr) enforced, anonymized leade
 test('first-time profile onboarding (phone + broker) and admin-published bonus display', () => {
   const ctx = createGasContext();
   ctx.requestOtp('admin@nitishfx.com', '9990001');
-  const mTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6}/)[0]).data.token;
+  const mTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6,8}/)[0]).data.token;
 
   const h1 = ctx.getHome(mTok);
   assert.equal(h1.ok, true);
@@ -365,8 +365,8 @@ test('first-time profile onboarding (phone + broker) and admin-published bonus d
   assert.equal(up.ok, true);
 
   ctx.setNowMs(Date.parse('2026-12-13T10:02:00Z'));
-  ctx.requestAdminOtp('admin@nitishfx.com');
-  const aTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6}/)[0]).data.token;
+  ctx.requestOtp('admin@nitishfx.com', '');
+  const aTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6,8}/)[0]).data.token;
   const saved = ctx.adminSaveContent(aTok, {
     kind: 'bonus', title: 'December Giveaway', body: 'Win 1-on-1 mentorship',
     link: 'https://t.me/NitishFxEliteXBot', published: true, pinned: true
@@ -391,7 +391,7 @@ test('first-time profile onboarding (phone + broker) and admin-published bonus d
   // Email send failure is logged to AuditLog and counted in adminOverview
   const errCtx = createGasContext({ quota: 0 });
   errCtx.requestOtp('outside@example.com', '550011');
-  errCtx.requestAdminOtp('admin@nitishfx.com');
+  errCtx.requestOtp('admin@nitishfx.com', '');
   errCtx.writeTab_('Sessions', [{
     token_hash: errCtx.sha256_('adm-err-tok-123456789012345test-pepper-123'),
     member_id: '', role: 'admin', email: 'admin@nitishfx.com', mt5_id: '',
@@ -406,7 +406,7 @@ test('first-time profile onboarding (phone + broker) and admin-published bonus d
 test('48h device login: token resumes without OTP, new device needs OTP, expired sessions pruned', () => {
   const ctx = createGasContext();
   ctx.requestOtp('admin@nitishfx.com', '9990001');
-  const code = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const code = ctx.sentEmails.pop().body.match(/\d{6,8}/)[0];
   const tok = ctx.verifyOtp('admin@nitishfx.com', code).data.token;
 
   // Same browser (stored token) within 48h: no OTP needed
@@ -427,12 +427,12 @@ test('48h device login: token resumes without OTP, new device needs OTP, expired
   assert.equal(ctx.getAccessStatus(tok).code, 'UNAUTHORIZED');
 
   // Next login prunes the expired session row
-  const code2 = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const code2 = ctx.sentEmails.pop().body.match(/\d{6,8}/)[0];
   ctx.setNowMs(Date.parse('2026-12-15T09:04:00Z'));
   ctx.requestOtp('admin@nitishfx.com', '9990001');
   ctx.setNowMs(Date.parse('2026-12-15T10:02:00Z'));
   ctx.requestOtp('admin@nitishfx.com', '9990001');
-  const code3 = ctx.sentEmails.pop().body.match(/\d{6}/)[0];
+  const code3 = ctx.sentEmails.pop().body.match(/\d{6,8}/)[0];
   assert.equal(ctx.verifyOtp('admin@nitishfx.com', code3).ok, true);
   assert.equal(ctx.readTab_('Sessions').length, 1);
   assert.ok(code2);
@@ -467,10 +467,10 @@ test('unknown-email OTP cap lasts the whole IST day and keeps quota for members'
 test('lots drive rewards: CSV upload, re-upload replaces, claim, leaderboard, manual adjust, CRM webhook', () => {
   const ctx = createGasContext();
   ctx.requestOtp('admin@nitishfx.com', '9990001');
-  const mTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6}/)[0]).data.token;
+  const mTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6,8}/)[0]).data.token;
   ctx.setNowMs(Date.parse('2026-12-13T10:02:00Z'));
-  ctx.requestAdminOtp('admin@nitishfx.com');
-  const aTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6}/)[0]).data.token;
+  ctx.requestOtp('admin@nitishfx.com', '');
+  const aTok = ctx.verifyOtp('admin@nitishfx.com', ctx.sentEmails.pop().body.match(/\d{6,8}/)[0]).data.token;
 
   // Missing columns and bad rows are reported
   assert.equal(ctx.adminPreviewLots(aTok, 'foo,bar\n1,2').code, 'MISSING_COLUMNS');
@@ -941,4 +941,62 @@ test('login codes go through Gmail first, with Brevo as the backup', () => {
   assert.equal(ctx.sendMail_('otp', 'fourth@example.com', 's', 'b'), false);
   assert.equal(failures(), 4);
   assert.equal(ctx.sentEmails.length, 1);
+});
+
+test('admin login: admin email alone starts it, nobody else can, and it is limited and logged', () => {
+  const ctx = createGasContext();
+  const lastCode = () => ctx.sentEmails.pop().body.match(/\d{6,8}/)[0];
+  const actions = () => ctx.readTab_('AuditLog').map(a => a.action).join();
+  let now = Date.parse('2026-12-13T10:00:00Z');
+  const wait = (ms) => ctx.setNowMs(now += ms);
+  wait(0);
+
+  // Other emails without an MT5 ID get an error and no email, look-alikes included
+  for (const e of ['member@example.com', 'xadmin@nitishfx.com', 'admin@nitishfx.com.evil.com', 'admin@nitishfx.com,a@evil.com']) {
+    assert.equal(ctx.requestOtp(e, '').ok, false);
+  }
+  assert.equal(ctx.sentEmails.length, 0);
+
+  // A member code never gives admin rights, even for the admin email
+  ctx.requestOtp('admin@nitishfx.com', '1111111');
+  const memberCode = lastCode();
+  assert.equal(memberCode.length, 6);
+  assert.equal(ctx.verifyOtp('admin@nitishfx.com', memberCode).data.role, 'pending');
+
+  // Five wrong codes kill the real one and leave a trace
+  wait(61000);
+  ctx.requestOtp(' Admin@NitishFX.com ', undefined);
+  const dead = lastCode();
+  assert.equal(dead.length, 8);
+  const bad = dead === '00000000' ? '00000001' : '00000000';
+  for (let i = 0; i < 5; i++) ctx.verifyOtp('admin@nitishfx.com', bad);
+  assert.equal(ctx.verifyOtp('admin@nitishfx.com', dead).code, 'OTP_EXPIRED');
+  assert.match(actions(), /ADMIN_LOGIN_BLOCKED/);
+
+  // The right code works once, is logged, and the session ends after 12 hours
+  wait(61000);
+  ctx.requestOtp('admin@nitishfx.com', '');
+  const code = lastCode();
+  const v = ctx.verifyOtp('admin@nitishfx.com', code);
+  assert.equal(v.data.role, 'admin');
+  assert.equal(ctx.verifyOtp('admin@nitishfx.com', code).ok, false);
+  assert.match(actions(), /ADMIN_LOGIN$/);
+  wait(11.9 * 3600000);
+  assert.equal(ctx.adminOverview(v.data.token).ok, true);
+  wait(0.2 * 3600000);
+  assert.equal(ctx.adminOverview(v.data.token).code, 'UNAUTHORIZED');
+});
+
+test('every admin function refuses no token, a made-up token, and member or pending logins', () => {
+  const ctx = createGasContext();
+  const { member } = login(ctx);
+  ctx.setNowMs(Date.parse('2026-12-13T12:00:00Z'));
+  ctx.requestOtp('stranger@example.com', '1111111');
+  const pending = ctx.verifyOtp('stranger@example.com', ctx.sentEmails.pop().body.match(/\d{6,8}/)[0]).data.token;
+  const names = Object.keys(ctx).filter(k => /^admin/.test(k) && !/_$/.test(k) && typeof ctx[k] === 'function');
+  assert.equal(names.length, 25);
+  for (const n of names) {
+    for (const t of [undefined, '', 'x'.repeat(73)]) assert.equal(ctx[n](t).code, 'UNAUTHORIZED', n);
+    for (const t of [member, pending]) assert.equal(ctx[n](t).code, 'FORBIDDEN', n);
+  }
 });

@@ -27,7 +27,7 @@
             <label for="login-email">Email address</label>
             <input id="login-email" type="email" autocomplete="email" required aria-describedby="login-err-1">
           </div>
-          <div id="mt5-field-wrap" class="field">
+          <div class="field">
             <label for="login-mt5">MT5 account ID</label>
             <input id="login-mt5" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" aria-describedby="login-mt5-hint login-err-1">
             <span id="login-mt5-hint" class="field-hint">5 to 12 digits only</span>
@@ -35,7 +35,6 @@
           <div id="login-err-1" class="field-error" role="alert"></div>
           <div class="actions-row">
             <button id="btn-send-code" class="btn btn-primary" type="submit">Send code</button>
-            <button id="btn-toggle-admin" class="btn btn-link" type="button">Admin login</button>
             <a id="link-support" class="btn btn-link hidden" target="_blank" rel="noopener noreferrer">Contact admin</a>
           </div>
         </form>
@@ -43,8 +42,8 @@
         <form id="login-step-2" class="hidden" novalidate>
           <p id="otp-sent-msg" class="field-hint" style="margin-bottom:20px"></p>
           <div class="field">
-            <label for="login-code">Six-digit code</label>
-            <input id="login-code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-describedby="login-err-2">
+            <label for="login-code">Login code</label>
+            <input id="login-code" type="text" inputmode="numeric" maxlength="8" autocomplete="one-time-code" aria-describedby="login-err-2">
           </div>
           <div id="login-err-2" class="field-error" role="alert"></div>
           <div class="actions-row">

@@ -49,7 +49,7 @@ function sendMail_(kind, toEmail, subject, body) {
 
 function sendOtpEmail_(toEmail, code) {
   return sendMail_('otp', toEmail, 'Your NFX | VIP 2.0 login code: ' + code,
-    'Hi,\n\nUse this 6-digit code to sign in to NFX | VIP 2.0:\n\n' +
+    'Hi,\n\nUse this ' + code.length + '-digit code to sign in to NFX | VIP 2.0:\n\n' +
     code + '\n\nIt expires in 5 minutes. If you did not request this, you can ignore this email.');
 }
 

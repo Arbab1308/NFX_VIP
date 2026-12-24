@@ -195,8 +195,7 @@
   const sent = function () { return { message: 'FAKE: enter any six digits. No email was sent.' }; };
 
   const API = {
-    requestOtp: function () { role = params.get('role') || 'member'; return sent(); },
-    requestAdminOtp: function () { role = params.get('role') || 'admin'; return sent(); },
+    requestOtp: function (email, mt5Id) { role = params.get('role') || (mt5Id ? 'member' : 'admin'); return sent(); },
     verifyOtp: function () { return { token: 'fake-token-' + role, role: role, mt5Id: role === 'admin' ? '' : me.mt5Id }; },
     getAccessStatus: function (token) {
       role = params.get('role') || String(token).replace('fake-token-', '');
