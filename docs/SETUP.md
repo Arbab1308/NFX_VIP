@@ -21,7 +21,7 @@
 2. Check karein:
    - `ADMIN_EMAILS`: `<ADMIN_EMAIL>` (agar aur admin add karne hon toh comma se separate karein).
    - `SUPPORT_CONTACT`: `https://t.me/NitishFxEliteXBot`
-   - `BREVO_API_KEY` aur `MAIL_FROM` (bahar ke emails par OTP bhejne ke liye): Brevo mein **SMTP & API -> API Keys** se key banayein. `MAIL_FROM` mein Brevo ka verified sender daalein, jaise `login@nitishfx.com`. Dono set honge tabhi Brevo use hoga, warna Gmail.
+   - `BREVO_API_KEY` aur `MAIL_FROM` (bahar ke emails par OTP bhejne ke liye): Brevo mein **SMTP & API -> API Keys** se key banayein. `MAIL_FROM` mein Brevo ka verified sender daalein, jaise `login@nitishfx.com`. Dono set honge tabhi Brevo use hoga, warna Gmail. Brevo ki **Security -> Authorized IPs** mein API keys ke liye unknown IP blocking on ho, toh Google ke badalte IP se bheje codes ruk jaayenge aur Gmail se jaayenge. Audit log mein `EMAIL_SEND_FAILED` dikhe toh yahi pehle check karein.
    - `TELEGRAM_BOT_TOKEN` aur `TELEGRAM_CHAT_ID` (optional): Naye claim par Telegram alert chahiye toh yahan paste karein.
 
 ---

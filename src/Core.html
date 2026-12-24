@@ -242,6 +242,7 @@
   }
 
   function showView(viewId) {
+    document.querySelectorAll('dialog[open]').forEach(function (d) { d.close(); });
     ['view-login', 'view-locked', 'view-shell'].forEach(function (id) {
       const node = el(id);
       if (node) node.classList.toggle('hidden', id !== viewId);
