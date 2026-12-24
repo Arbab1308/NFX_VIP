@@ -9,7 +9,7 @@ Private member portal for the **NFX | VIP 2.0** trading group. Members log in wi
 
 - **Roles**:
   - `member`: log in, view dashboard/chart/consistency grid, journal, weekly review, lessons, live session attendance, claim rewards (with proof upload), anonymized leaderboard, announcements, profile.
-  - `admin`: overview, member CRUD/block, CSV member import, daily MT5 verification CSV upload, content (announcements/lessons/sessions + Drive images), rules/milestones, claim approve/decline/fulfill, activity revoke/manual add, audit log.
+  - `admin`: overview, member CRUD/block, CSV member import, lots CSV upload, daily MT5 verification CSV upload, content (announcements/bonuses/lessons/sessions + Drive images), rules/milestones, claim approve/decline/fulfill, activity revoke/manual add, audit log.
   - `pending`: unverified or blocked visitors see only the locked screen (`https://t.me/NitishFxEliteXBot`, **Check again**, **Change details**, **Log out**).
 - **Out of scope**: broker promotions, affiliate/referral links, trade signals, profit/return claims, MT5 passwords, payments.
 
@@ -38,33 +38,35 @@ Private member portal for the **NFX | VIP 2.0** trading group. Members log in wi
 ```text
 d:\NITISH FX SIR\REWARD\
 ├── AGENTS.md                 # Ponytail lazy senior dev rules
-├── PROJECT_MEMORY.md         # This file (full project context)
 ├── README.md                 # Repo overview
-├── SETUP.md                  # Owner operations guide (Hinglish)
+├── DESIGN/                   # Design references for the UI
+├── docs/
+│   ├── PROJECT_MEMORY.md     # This file (full project context)
+│   └── SETUP.md              # Owner operations guide (Hinglish)
 ├── assets/logo.png           # Source NFX | VIP 2.0 logo
 ├── src/                      # Pushed to Apps Script via clasp
 │   ├── appsscript.json
-│   ├── Code.js               # doGet, include_
+│   ├── Code.js               # doGet, include_, doPost (CRM lots webhook)
 │   ├── Setup.js              # setupProject (owner-only initializer)
 │   ├── Db.js                 # 12-tab Sheet wrapper, LockService, formula escaping, IST helpers
 │   ├── Auth.js               # OTP, 48h member / 7d admin sessions, role & status guards
-│   ├── Notify.js             # MailApp OTP/claim emails, optional Telegram Bot alerts
-│   ├── Points.js             # Points/lots rules, month/week math, milestones, levels
+│   ├── Notify.js             # GmailApp OTP/claim emails, failure logging, optional Telegram Bot alerts
+│   ├── Points.js             # Lots totals, month math, milestones, levels
 │   ├── Member.js             # Member API + 84-day consistency grid + Drive proof upload
 │   ├── Admin.js              # Admin API + AuditLog + Drive image upload
-│   ├── Import.js             # CSV parser, 80KB chunked CacheService preview/apply, verification
+│   ├── Import.js             # CSV parser, 80KB chunked CacheService preview/apply for members, lots, verification
 │   ├── Index.html            # Shell, login, locked, confirm & claim-proof modals
 │   ├── Styles.html           # Obsidian / off-gold / off-white / beige SF Pro theme + Apple motion
 │   ├── Core.html             # google.script.run wrapper, localStorage + window.name session, auth UI
 │   ├── Chart.html            # Two-panel SVG Month Chart + 12-week GitHub-style Consistency Grid
 │   ├── MemberViews.html      # 7 member screens (Lots terminology, anonymized leaderboard)
-│   ├── AdminViews.html       # 9 admin screens (sticky tables, Approve/Decline claim flow)
+│   ├── AdminViews.html       # 10 admin screens (sticky tables, Approve/Decline claim flow)
 │   └── Logo.html             # Embedded 2.7KB base64 JPEG logo
 ├── preview/
 │   ├── build.py              # Compiles src/*.html + mock.js into preview/out/index.html
 │   └── mock.js               # Fake google.script.run + ?stress=1 (500 members) + ?role=admin
 └── tests/
-    ├── rules.test.js         # 7 unit tests (node --test with VM + GAS mocks)
+    ├── rules.test.js         # 12 unit tests (node --test with VM + GAS mocks)
     ├── stress.test.js        # 5,000-row CSV import & verification vs 100KB CacheService limit
     └── ui_check.py           # Playwright script (360/768/1440px)
 ```
@@ -82,8 +84,8 @@ All timestamps are IST ISO 8601 (`Asia/Kolkata`). Text cells are formatted as `@
 - **Content**: `id, kind, title, body, link, image_id, starts_at, ends_at, code_hash, published, pinned, created_at, updated_at`
 - **Milestones**: `id, points_required, title, description, active, sort`
 - **Levels**: `name, lifetime_points`
-- **PointRules**: `type, points, enabled`
 - **Claims**: `id, member_id, month_key, milestone_id, title_snapshot, status, admin_note, created_at, updated_at, proof_image_id`
+- **Lots**: `id, mt5_id, trade_date, month_key, lots, source, updated_at` (one row per MT5 ID per day; re-upload replaces it)
 - **VerificationUploads**: `id, uploaded_at, actor_email, row_count, newly_verified, removed`
 - **AuditLog**: `at, actor_email, action, target_id, details_json`
 
@@ -95,6 +97,7 @@ All timestamps are IST ISO 8601 (`Asia/Kolkata`). Text cells are formatted as `@
   - **Two-panel SVG Month Chart**: cumulative `lots` line + milestone levels above, daily bars below, crosshair + tap/hover tooltip, **Show as table** toggle.
   - **12-Week Consistency Grid**: GitHub-contributions-style Mon–Sun square grid (`Traded`, `No trade`, `No entry`) with streak & monthly % stats.
   - **Leaderboard**: Anonymized as `NFX VIP Member <rank>`, MT5 ID masked to last 2 digits (`••••••11`), ranked by `Lots`.
+  - **Rewards run on lots**: monthly totals come from the `Lots` tab (CSV upload or CRM webhook) plus non-revoked `manual` rows in `Activity`. Journals, lessons and sessions add no lots.
   - **Reward Claims**: Claim modal supports optional proof image upload (`JPG/PNG/WebP <= 2 MB` saved to Drive). Admin **Approve** uses a confirmation dialog (no reason required); **Decline** requires a decline reason.
 - **Security Rules**:
   - All private GAS helpers end in `_`.
@@ -106,13 +109,11 @@ All timestamps are IST ISO 8601 (`Asia/Kolkata`). Text cells are formatted as `@
 
 ---
 
-## 6. Current Testing State & Pre-Launch Hardening Checklist
-**Active testing shortcuts (marked with `shortcut:` in code) — tighten before public launch:**
-1. **Restore OTP rate limiters** in `src/Auth.js` (`issueOtp_`: 60s cooldown, 5/hr per email, 100/day unknown-email cap) and 60s resend countdown in `src/Core.html` (`startResendCountdown`).
-2. **Remove server-side 48h `directLogin`** in `src/Auth.js` (`requestOtp`) so 48h persistence relies solely on the browser's `localStorage` / `window.name` token.
-3. **Remove test data** from `NFX | VIP 2.0 Database`:
-   - Any temporary test rows in `Members`, `Sessions`, `Journal`, `Reviews`, and `Activity`.
-4. **Domain DNS (`nitishfx.com`)**: Ensure SPF, DKIM, and DMARC are configured in Google Workspace Admin so external `@gmail.com` OTPs land in Primary.
+## 6. Pre-Launch Checklist
+1. **Compare with live first**: `clasp pull` into a scratch folder (not into `src/`) and diff before any `clasp push`.
+2. **Remove test data** from `NFX | VIP 2.0 Database`: temporary rows in `Members`, `Sessions`, `Journal`, `Reviews`, and `Activity`.
+3. **Reward names**: replace the `Reward A/B/C` placeholders in Admin **Rules**.
+4. **Domain DNS (`nitishfx.com`)**: Ensure SPF, DKIM, and DMARC are configured in Google Workspace Admin so external OTP emails land in Primary.
 
 ---
 
