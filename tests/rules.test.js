@@ -903,28 +903,42 @@ test('a day with one bad lots row is skipped whole, so a partial total never rep
   assert.equal(res.rows.map(r => r.trade_date + ':' + r.lots).join(), '2026-12-11:5');
 });
 
-test('login codes go through Brevo when it is set up, with Gmail as the backup', () => {
+test('login codes go through Gmail first, with Brevo as the backup', () => {
   const calls = [];
   let code = 201;
-  const ctx = createGasContext({ quota: 5, fetch: (url, o) => { calls.push({ url, o }); return { getResponseCode: () => code, getContentText: () => 'bad key' }; } });
+  const options = { quota: 5, fetch: (url, o) => { calls.push({ url, o }); return { getResponseCode: () => code, getContentText: () => 'bad key' }; } };
+  const ctx = createGasContext(options);
+  const failures = () => ctx.readTab_('AuditLog').filter(a => a.action === 'EMAIL_SEND_FAILED').length;
 
-  // Not set up: Gmail, and unknown addresses get nothing once the quota is low
+  // No backup set up: unknown addresses get nothing once the Gmail quota is low
   ctx.requestOtp('outside@example.com', '123456');
   assert.equal(calls.length + ctx.sentEmails.length, 0);
 
+  // Backup set up, Gmail works: Brevo is not called
   ctx.props.set('BREVO_API_KEY', 'k');
   ctx.props.set('MAIL_FROM', 'login@nitishfx.com');
   assert.equal(ctx.requestOtp('outside@example.com', '123456').ok, true);
+  assert.equal(ctx.sentEmails.length, 1);
+  assert.equal(calls.length, 0);
+
+  // Gmail throws: logged, and Brevo delivers the code
+  const gmailSend = ctx.GmailApp.sendEmail;
+  ctx.GmailApp.sendEmail = () => { throw new Error('Gmail down'); };
+  assert.equal(ctx.requestOtp('second@example.com', '123457').ok, true);
   assert.equal(calls.length, 1);
-  assert.equal(ctx.sentEmails.length, 0);
+  assert.equal(failures(), 1);
   const mail = JSON.parse(calls[0].o.payload);
-  assert.equal(mail.to[0].email, 'outside@example.com');
+  assert.equal(mail.to[0].email, 'second@example.com');
   assert.equal(mail.sender.email, 'login@nitishfx.com');
   assert.match(mail.textContent, /\d{6}/);
+  ctx.GmailApp.sendEmail = gmailSend;
 
-  // Brevo refuses: logged, and Gmail still delivers the code
+  // Gmail quota used up: Brevo delivers. Both fail: reported as not sent.
+  options.quota = 0;
+  assert.equal(ctx.sendMail_('otp', 'third@example.com', 's', 'b'), true);
+  assert.equal(calls.length, 2);
   code = 401;
-  assert.equal(ctx.requestOtp('second@example.com', '123457').ok, true);
+  assert.equal(ctx.sendMail_('otp', 'fourth@example.com', 's', 'b'), false);
+  assert.equal(failures(), 4);
   assert.equal(ctx.sentEmails.length, 1);
-  assert.equal(ctx.readTab_('AuditLog').filter(a => a.action === 'EMAIL_SEND_FAILED').length, 1);
 });

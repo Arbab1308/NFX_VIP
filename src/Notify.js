@@ -12,40 +12,39 @@ function brevoReady_() {
   return Boolean(prop_('BREVO_API_KEY') && prop_('MAIL_FROM'));
 }
 
-// Brevo sends when its two Script Properties are set; Gmail is the default and the backup.
+// Gmail sends first. Brevo is the backup when Gmail refuses and its two Script Properties are set.
 function sendMail_(kind, toEmail, subject, body) {
   const replyTo = prop_('ADMIN_EMAILS').split(',')[0].trim();
-  if (brevoReady_()) {
+  if (MailApp.getRemainingDailyQuota() < 1) {
+    logEmailError_(kind, toEmail, 'Daily MailApp quota exhausted');
+  } else {
+    const opts = { name: 'NFX | VIP 2.0' };
+    if (replyTo) opts.replyTo = replyTo;
     try {
-      const mail = { sender: { name: 'NFX | VIP 2.0', email: prop_('MAIL_FROM') }, to: [{ email: toEmail }], subject: subject, textContent: body };
-      if (replyTo) mail.replyTo = { email: replyTo };
-      const res = UrlFetchApp.fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'post',
-        contentType: 'application/json',
-        headers: { 'api-key': prop_('BREVO_API_KEY') },
-        payload: JSON.stringify(mail),
-        muteHttpExceptions: true
-      });
-      const code = res.getResponseCode();
-      if (code >= 200 && code < 300) return true;
-      logEmailError_(kind, toEmail, 'Brevo ' + code + ': ' + String(res.getContentText()).slice(0, 200));
+      GmailApp.sendEmail(toEmail, subject, body, opts);
+      return true;
     } catch (e) {
       logEmailError_(kind, toEmail, e);
     }
   }
-  if (MailApp.getRemainingDailyQuota() < 1) {
-    logEmailError_(kind, toEmail, 'Daily MailApp quota exhausted');
-    return false;
-  }
-  const opts = { name: 'NFX | VIP 2.0' };
-  if (replyTo) opts.replyTo = replyTo;
+  if (!brevoReady_()) return false;
   try {
-    GmailApp.sendEmail(toEmail, subject, body, opts);
-    return true;
+    const mail = { sender: { name: 'NFX | VIP 2.0', email: prop_('MAIL_FROM') }, to: [{ email: toEmail }], subject: subject, textContent: body };
+    if (replyTo) mail.replyTo = { email: replyTo };
+    const res = UrlFetchApp.fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'api-key': prop_('BREVO_API_KEY') },
+      payload: JSON.stringify(mail),
+      muteHttpExceptions: true
+    });
+    const code = res.getResponseCode();
+    if (code >= 200 && code < 300) return true;
+    logEmailError_(kind, toEmail, 'Brevo ' + code + ': ' + String(res.getContentText()).slice(0, 200));
   } catch (e) {
     logEmailError_(kind, toEmail, e);
-    return false;
   }
+  return false;
 }
 
 function sendOtpEmail_(toEmail, code) {

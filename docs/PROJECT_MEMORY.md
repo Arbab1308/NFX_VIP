@@ -30,7 +30,7 @@ Private member portal for the **NFX | VIP 2.0** trading group. Members log in wi
   - `ADMIN_EMAILS` (comma-separated admin emails)
   - `SUPPORT_CONTACT` (`https://t.me/NitishFxEliteXBot`)
   - `OTP_PEPPER`, `WEBHOOK_SECRET` (auto-generated UUID pairs)
-  - `BREVO_API_KEY`, `MAIL_FROM` (optional; when both are set, login codes and claim emails go through Brevo, with Gmail as backup)
+  - `BREVO_API_KEY`, `MAIL_FROM` (optional; Gmail sends login codes and claim emails; when both are set, Brevo is the backup if Gmail refuses)
   - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (optional claim alerts)
 
 ---
@@ -52,7 +52,7 @@ d:\NITISH FX SIR\REWARD\
 │   ├── Setup.js              # setupProject (owner-only initializer)
 │   ├── Db.js                 # 12-tab Sheet wrapper, LockService, formula escaping, IST helpers
 │   ├── Auth.js               # OTP, 48h member / 7d admin sessions, role & status guards
-│   ├── Notify.js             # OTP/claim emails (Brevo if set, else Gmail), failure logging, optional Telegram Bot alerts
+│   ├── Notify.js             # OTP/claim emails (Gmail, with Brevo as backup if set), failure logging, optional Telegram Bot alerts
 │   ├── Points.js             # Lots totals, month math, milestones, levels
 │   ├── Member.js             # Member API + 84-day consistency grid + Drive proof upload
 │   ├── Admin.js              # Admin API + AuditLog + Drive image upload
