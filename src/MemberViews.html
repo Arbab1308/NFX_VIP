@@ -54,6 +54,10 @@
   .m-rung.night .notice { background: rgba(251, 239, 240, .14); color: var(--night-text); }
   @media (min-width: 760px) { .m-rung { margin-right: calc((1 - var(--g)) * 30%); } }
 
+  .m-how { margin: 0; padding-left: 1.4em; display: grid; gap: var(--s-3); max-width: 68ch; }
+  .m-how li::marker { font-weight: 600; color: var(--wine); }
+  .m-how + p { margin-top: var(--s-5); }
+
   /* Leaderboard */
   .m-podium { list-style: none; margin: 0 0 var(--s-6); padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); align-items: end; }
   .m-podium li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-5); border-radius: var(--r-card); box-shadow: var(--up); }
@@ -76,7 +80,7 @@
   const MEMBER_TABS = [
     { id: 'home', label: 'This month', short: 'Month' },
     { id: 'rewards', label: 'Rewards' },
-    { id: 'leaderboard', label: 'Leaderboard' },
+    { id: 'leaderboard', label: 'Leaderboard', short: 'Ranks' },
     { id: 'announcements', label: 'Announcements', short: 'Updates' },
     { id: 'profile', label: 'Profile' }
   ];
@@ -591,14 +595,28 @@
       const claims = d.claims || [];
       if (!claims.length) {
         mEmpty(s3, 'No claims yet. When you claim a reward, its status will show here.');
-        return;
-      }
-      s3.appendChild(mTable(['Month', 'Reward', 'Status', 'Admin note'], claims, function (tr, c) {
+      } else s3.appendChild(mTable(['Month', 'Reward', 'Status', 'Admin note'], claims, function (tr, c) {
         tr.appendChild(mk('td', '', mMonth(c.monthKey)));
         tr.appendChild(mk('td', '', c.title));
         const st = mk('td'); st.appendChild(mStateBadge(c.status)); tr.appendChild(st);
         tr.appendChild(mk('td', 'm-note-cell', c.adminNote || 'No note'));
       }));
+
+      const how = mSection(main).appendChild(mk('div', 'card'));
+      how.appendChild(mk('h2', 'section-title', 'How rewards work'));
+      const steps = mk('ol', 'm-how');
+      [['Trade: ', 'the lots you trade on your registered MT5 account are added to your total when the team uploads them.'],
+        ['Unlock: ', "when your lots for the month reach a reward's target, that reward unlocks. You can unlock more than one."],
+        ['Claim: ', 'press Claim. You can add a screenshot as proof if you want.'],
+        ['Approval: ', 'the team checks your claim and approves or declines it. If it is declined, you will see the reason and can claim again while claims for that month are open.'],
+        ['Receive: ', 'once the team gives you the reward, it shows as Received.']].forEach(function (s) {
+        const li = mk('li');
+        li.appendChild(mk('strong', '', s[0]));
+        li.appendChild(document.createTextNode(s[1]));
+        steps.appendChild(li);
+      });
+      how.appendChild(steps);
+      how.appendChild(mk('p', 'm-text', 'Every month, lots restart at 0 on the 1st. Rewards you reached last month can be claimed until the 7th.'));
     }, function (err) {
       renderErrorRetry(main, err.message, function () { openMemberTab('rewards'); });
     });
