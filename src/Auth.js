@@ -26,10 +26,10 @@ function isKnownEmail_(email) {
   });
 }
 
-function generateOtpCode_(pepper) {
+function generateOtpCode_(pepper, digits) {
   const hex = sha256_(Utilities.getUuid() + pepper);
-  const num = parseInt(hex.slice(0, 8), 16) % 1000000;
-  return ('000000' + num).slice(-6);
+  const num = parseInt(hex.slice(0, 12), 16) % Math.pow(10, digits);
+  return ('00000000' + num).slice(-digits);
 }
 
 function issueOtp_(email, mt5Id, purpose) {
@@ -51,7 +51,8 @@ function issueOtp_(email, mt5Id, purpose) {
   }
 
   const pepper = prop_('OTP_PEPPER');
-  const code = generateOtpCode_(pepper);
+  // 8 digits for admins: 5 codes an hour with 5 tries each would wear down 6 digits over months.
+  const code = generateOtpCode_(pepper, purpose === 'admin' ? 8 : 6);
   const payload = {
     hash: sha256_(code + pepper),
     mt5Id: mt5Id || '',
@@ -75,7 +76,7 @@ const UNKNOWN_OTP_DAILY_CAP_ = 100;
 const UNKNOWN_QUOTA_RESERVE_ = 20;
 
 function takeUnknownOtpSlot_() {
-  if (MailApp.getRemainingDailyQuota() < UNKNOWN_QUOTA_RESERVE_) return false;
+  if (!brevoReady_() && MailApp.getRemainingDailyQuota() < UNKNOWN_QUOTA_RESERVE_) return false;
   return withLock_(function () {
     const props = PropertiesService.getScriptProperties();
     const today = istDate_();
@@ -111,53 +112,24 @@ function createSession_(memberId, role, email, mt5Id, hours) {
   return token;
 }
 
-// TEMPORARY test accounts that log in without an OTP, for manual QA. Member portal only, never admin.
-// Each needs an active, verified member row with this exact email + MT5 ID.
-// Anyone who knows these pairs can open these test portals, so keep only fake data in them.
-const TEST_LOGINS_ = {
-  'test1.nfx@gmail.com': '550011',
-  'test2.nfx@gmail.com': '550022',
-  'test3.nfx@gmail.com': '550033'
-};
-
-function isTestLogin_(email, mt5Id) {
-  const e = String(email || '').trim().toLowerCase();
-  return TEST_LOGINS_.hasOwnProperty(e) && TEST_LOGINS_[e] === String(mt5Id || '').trim();
-}
-
 function requestOtp(email, mt5Id) {
   if (!isValidEmail_(email)) return err_('INVALID_EMAIL', 'Enter a valid email address.');
+  // An admin email without an MT5 ID starts an admin login. With an MT5 ID it is a normal member login.
+  if (!String(mt5Id || '').trim() && isAdminEmail_(email)) return issueOtp_(email, '', 'admin');
   if (!isValidMt5_(mt5Id)) return err_('INVALID_MT5', 'MT5 ID is digits only (5 to 12 digits).');
-  if (isTestLogin_(email, mt5Id)) {
-    const clean = email.trim().toLowerCase();
-    const mt5 = mt5Id.trim();
-    const m = readTab_('Members').find(function (r) {
-      return String(r.email || '').toLowerCase() === clean && String(r.mt5_id || '') === mt5;
-    });
-    if (m && m.status === 'active' && toBool_(m.verified)) {
-      const token = createSession_(m.member_id, 'member', clean, mt5, 48);
-      audit_(clean, 'TEST_LOGIN', m.member_id, { mt5_id: mt5 });
-      return ok_({ directLogin: true, token: token, role: 'member', mt5Id: mt5 });
-    }
-  }
   return issueOtp_(email, mt5Id.trim(), 'member');
-}
-
-function requestAdminOtp(email) {
-  if (!isValidEmail_(email)) return err_('INVALID_EMAIL', 'Enter a valid email address.');
-  const clean = email.trim().toLowerCase();
-  if (!isAdminEmail_(clean)) {
-    return ok_({ message: 'We have emailed you a code. Check your inbox and spam folder.' });
-  }
-  return issueOtp_(clean, '', 'admin');
 }
 
 function verifyOtp(email, code) {
   if (!isValidEmail_(email)) return err_('INVALID_EMAIL', 'Enter a valid email address.');
   const cleanCode = String(code || '').trim();
-  if (!/^\d{6}$/.test(cleanCode)) return err_('INVALID_CODE', 'Enter the 6-digit code from your email.');
+  if (!/^(\d{6}|\d{8})$/.test(cleanCode)) return err_('INVALID_CODE', 'Enter the full code from your email.');
 
-  const clean = email.trim().toLowerCase();
+  // Locked so parallel guesses cannot share one try count or spend the same code twice.
+  return withLock_(function () { return checkOtp_(email.trim().toLowerCase(), cleanCode); });
+}
+
+function checkOtp_(clean, cleanCode) {
   const cache = CacheService.getScriptCache();
   const otpKey = 'otp:' + clean;
   const raw = cache.get(otpKey);
@@ -174,6 +146,7 @@ function verifyOtp(email, code) {
     stored.tries = (stored.tries || 0) + 1;
     if (stored.tries >= 5) {
       cache.remove(otpKey);
+      if (stored.purpose === 'admin') audit_(clean, 'ADMIN_LOGIN_BLOCKED', '', {});
       return err_('TOO_MANY_TRIES', 'Too many wrong attempts. Request a new code.');
     }
     const remSec = Math.max(1, Math.ceil((stored.exp - Date.now()) / 1000));
@@ -200,7 +173,8 @@ function verifyOtp(email, code) {
     }
   }
 
-  const hrs = role === 'admin' ? 168 : 48;
+  if (role === 'admin') audit_(clean, 'ADMIN_LOGIN', '', {});
+  const hrs = role === 'admin' ? 12 : 48;
   const token = createSession_(memberId, role, clean, storedMt5, hrs);
   return ok_({ token: token, role: role, mt5Id: storedMt5 });
 }

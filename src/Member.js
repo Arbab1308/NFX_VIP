@@ -10,6 +10,10 @@ function safeHttps_(url) {
   return /^https:\/\/.+/i.test(s) ? s : '';
 }
 
+function driveImageUrl_(fileId) {
+  return fileId ? 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w1600' : '';
+}
+
 function getHome(token) {
   const auth = requireSession_(token, ['member']);
   if (auth.error) return auth.error;
@@ -26,21 +30,15 @@ function getHome(token) {
   const daysLeft = daysLeftInMonth_(monthKey, now);
 
   const nextM = mStates.find(function (x) { return x.remaining > 0; });
+  const timeText = daysLeft === 0 ? 'Last day of the month.' : daysLeft + (daysLeft === 1 ? ' day left.' : ' days left.');
   const nextText = nextM
-    ? nextM.remaining + ' lots to ' + nextM.title + '. ' + daysLeft + ' days left.'
+    ? nextM.remaining + ' lots to ' + nextM.title + '. ' + timeText
     : 'All milestones reached this month.';
 
-  const memberJournals = readTab_('Journal').filter(function (j) {
-    return j.member_id === m.member_id;
-  });
-  const todayJournalDone = memberJournals.some(function (j) {
-    return String(j.local_date) === today;
-  });
-
-  // Build 84-day (12-week) consistency grid + current streak + month consistency %
-  const jByDate = {};
-  memberJournals.forEach(function (j) {
-    jByDate[String(j.local_date)] = toBool_(j.traded) ? 'traded' : 'no-trade';
+  // Build 84-day (12-week) consistency grid + current streak from the days this account has lots on
+  const traded = {};
+  readTab_('Lots').forEach(function (r) {
+    if (String(r.mt5_id) === String(m.mt5_id) && Number(r.lots) > 0) traded[String(r.trade_date)] = true;
   });
   const todayParts = today.split('-');
   const todayUtc = new Date(Date.UTC(Number(todayParts[0]), Number(todayParts[1]) - 1, Number(todayParts[2])));
@@ -51,23 +49,17 @@ function getHome(token) {
   for (let offset = totalCells - 1 - padAfter; offset >= -padAfter; offset--) {
     const d = new Date(todayUtc.getTime() - offset * 86400000);
     const iso = d.toISOString().slice(0, 10);
-    const status = iso > today ? 'future' : (jByDate[iso] || 'none');
+    const status = iso > today ? 'future' : (traded[iso] ? 'traded' : 'none');
     consistencyDays.push({ date: iso, status: status });
   }
   let currentStreak = 0;
-  for (let k = 0; k < 365; k++) {
+  for (let k = 0; ; k++) {
     const d = new Date(todayUtc.getTime() - k * 86400000);
     const iso = d.toISOString().slice(0, 10);
-    if (jByDate[iso]) currentStreak++;
-    else if (k > 0) break;
+    if (traded[iso]) currentStreak++;
+    else if (k > 0 && d.getUTCDay() % 6 !== 0) break; // the market is closed at weekends
   }
-  const dayOfMonth = Number(todayParts[2]);
-  let loggedThisMonth = 0;
-  for (let dm = 1; dm <= dayOfMonth; dm++) {
-    const dd = dm < 10 ? '0' + dm : String(dm);
-    if (jByDate[monthKey + '-' + dd]) loggedThisMonth++;
-  }
-  const consistencyPct = dayOfMonth > 0 ? Math.round((loggedThisMonth / dayOfMonth) * 100) : 0;
+  const daysTraded = Object.keys(traded).filter(function (d) { return d.slice(0, 7) === monthKey && d <= today; }).length;
 
   const announcements = readTab_('Content').filter(function (c) {
     return c.kind === 'announcement' && toBool_(c.published);
@@ -96,7 +88,7 @@ function getHome(token) {
       title: c.title,
       body: c.body,
       link: safeHttps_(c.link),
-      imageUrl: c.image_id ? 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(c.image_id) : '',
+      imageUrl: driveImageUrl_(c.image_id),
       pinned: toBool_(c.pinned)
     };
   });
@@ -117,248 +109,13 @@ function getHome(token) {
     lifetimePoints: pts.lifetimePoints,
     daysLeft: daysLeft,
     nextMilestoneText: nextText,
-    todayJournalDone: todayJournalDone,
     series: dailySeries_(monthKey, pts.dailyMap, now),
     consistencyDays: consistencyDays,
-    consistencyPct: consistencyPct,
+    daysTraded: daysTraded,
     currentStreak: currentStreak,
     milestones: mStates,
     activeBonuses: activeBonuses,
     latestAnnouncement: latest
-  });
-}
-
-function getJournal(token, monthKey) {
-  const auth = requireSession_(token, ['member']);
-  if (auth.error) return auth.error;
-  const now = new Date();
-  const mk = /^\d{4}-\d{2}$/.test(String(monthKey || '')) ? String(monthKey) : istMonth_(now);
-  const today = istDate_(now);
-  const weekKey = istWeekKey_(now);
-
-  const all = readTab_('Journal').filter(function (j) {
-    return j.member_id === auth.member.member_id;
-  });
-  const entries = all.filter(function (j) {
-    return String(j.local_date).slice(0, 7) === mk;
-  }).sort(function (a, b) {
-    return String(b.local_date).localeCompare(String(a.local_date));
-  }).map(function (j) {
-    return {
-      id: j.id,
-      localDate: j.local_date,
-      traded: toBool_(j.traded),
-      setupOrReason: j.setup_or_reason,
-      riskPercent: j.risk_percent,
-      followedPlan: toBool_(j.followed_plan),
-      learned: j.learned,
-      createdAt: j.created_at
-    };
-  });
-
-  const todayDone = all.some(function (j) { return String(j.local_date) === today; });
-  const weekReviewDone = readTab_('Reviews').some(function (r) {
-    return r.member_id === auth.member.member_id && String(r.week_key) === weekKey;
-  });
-
-  return ok_({
-    monthKey: mk,
-    monthName: monthLabel_(mk),
-    today: today,
-    weekKey: weekKey,
-    todayDone: todayDone,
-    weekReviewDone: weekReviewDone,
-    entries: entries
-  });
-}
-
-function submitJournal(token, entry) {
-  const auth = requireSession_(token, ['member']);
-  if (auth.error) return auth.error;
-  if (!entry || typeof entry !== 'object') return err_('INVALID_INPUT', 'Invalid journal entry.');
-
-  const traded = entry.traded === true;
-  const followedPlan = entry.followedPlan === true;
-  const setup = String(entry.setupOrReason || '').trim();
-  const learned = String(entry.learned || '').trim();
-  if (setup.length < 20 || setup.length > 500) {
-    return err_('INVALID_LENGTH', 'Setup or reason must be 20 to 500 characters.');
-  }
-  if (learned.length < 20 || learned.length > 500) {
-    return err_('INVALID_LENGTH', 'One thing learned must be 20 to 500 characters.');
-  }
-  let risk = '';
-  if (traded) {
-    const rNum = Number(entry.riskPercent);
-    if (!isFinite(rNum) || rNum < 0 || rNum > 100) {
-      return err_('INVALID_RISK', 'Risk percent must be between 0 and 100.');
-    }
-    risk = String(Math.round(rNum * 10) / 10);
-  }
-
-  return withLock_(function () {
-    const now = new Date();
-    const today = istDate_(now);
-    const monthKey = today.slice(0, 7);
-    const nowIso = istNow_(now);
-    const memberId = auth.member.member_id;
-
-    const exists = readTab_('Journal').some(function (j) {
-      return j.member_id === memberId && String(j.local_date) === today;
-    });
-    if (exists) return err_('DUPLICATE', 'Today\'s journal is already saved.');
-
-    const jId = Utilities.getUuid();
-    appendRow_('Journal', {
-      id: jId,
-      member_id: memberId,
-      local_date: today,
-      traded: traded,
-      setup_or_reason: setup,
-      risk_percent: risk,
-      followed_plan: followedPlan,
-      learned: learned,
-      created_at: nowIso
-    });
-
-    return ok_({ id: jId });
-  });
-}
-
-function submitReview(token, review) {
-  const auth = requireSession_(token, ['member']);
-  if (auth.error) return auth.error;
-  if (!review || typeof review !== 'object') return err_('INVALID_INPUT', 'Invalid review.');
-
-  const wentWell = String(review.wentWell || '').trim();
-  const toImprove = String(review.toImprove || '').trim();
-  if (wentWell.length < 20 || wentWell.length > 500 || toImprove.length < 20 || toImprove.length > 500) {
-    return err_('INVALID_LENGTH', 'Both review fields must be 20 to 500 characters.');
-  }
-
-  return withLock_(function () {
-    const now = new Date();
-    const today = istDate_(now);
-    const monthKey = today.slice(0, 7);
-    const weekKey = istWeekKey_(now);
-    const nowIso = istNow_(now);
-    const memberId = auth.member.member_id;
-
-    const exists = readTab_('Reviews').some(function (r) {
-      return r.member_id === memberId && String(r.week_key) === weekKey;
-    });
-    if (exists) return err_('DUPLICATE', 'This week\'s review is already saved.');
-
-    const rId = Utilities.getUuid();
-    appendRow_('Reviews', {
-      id: rId, member_id: memberId, week_key: weekKey,
-      went_well: wentWell, to_improve: toImprove, created_at: nowIso
-    });
-
-    return ok_({ id: rId });
-  });
-}
-
-function getLearning(token) {
-  const auth = requireSession_(token, ['member']);
-  if (auth.error) return auth.error;
-  const memberId = auth.member.member_id;
-  const nowIso = istNow_();
-  const doneMap = {};
-  readTab_('Activity').forEach(function (a) {
-    if (a.member_id === memberId && !a.revoked_at && (a.type === 'lesson' || a.type === 'session')) {
-      doneMap[a.type + ':' + a.ref_id] = true;
-    }
-  });
-
-  const content = readTab_('Content').filter(function (c) { return toBool_(c.published); });
-  const lessons = content.filter(function (c) { return c.kind === 'lesson'; }).map(function (c) {
-    return {
-      id: c.id, title: c.title, body: c.body, link: safeHttps_(c.link),
-      completed: Boolean(doneMap['lesson:' + c.id])
-    };
-  });
-
-  const sessions = content.filter(function (c) { return c.kind === 'session'; }).map(function (c) {
-    let state = 'upcoming';
-    if (doneMap['session:' + c.id]) state = 'attended';
-    else if (c.ends_at && nowIso > String(c.ends_at)) state = 'ended';
-    else if (c.starts_at && c.ends_at && nowIso >= String(c.starts_at) && nowIso <= String(c.ends_at)) state = 'live';
-    return {
-      id: c.id, title: c.title, body: c.body, link: safeHttps_(c.link),
-      startsAt: c.starts_at, endsAt: c.ends_at, state: state
-    };
-  });
-
-  return ok_({ lessons: lessons, sessions: sessions });
-}
-
-function completeLesson(token, lessonId, takeaway) {
-  const auth = requireSession_(token, ['member']);
-  if (auth.error) return auth.error;
-  const text = String(takeaway || '').trim();
-  if (text.length < 30 || text.length > 500) {
-    return err_('INVALID_LENGTH', 'Takeaway must be 30 to 500 characters.');
-  }
-
-  return withLock_(function () {
-    const lesson = readTab_('Content').find(function (c) {
-      return c.id === lessonId && c.kind === 'lesson' && toBool_(c.published);
-    });
-    if (!lesson) return err_('NOT_FOUND', 'Lesson not found.');
-
-    const memberId = auth.member.member_id;
-    const dup = readTab_('Activity').some(function (a) {
-      return a.member_id === memberId && a.type === 'lesson' && a.ref_id === lessonId && !a.revoked_at;
-    });
-    if (dup) return err_('DUPLICATE', 'Lesson already completed.');
-
-    const now = new Date();
-    const today = istDate_(now);
-    appendRow_('Activity', {
-      id: Utilities.getUuid(), member_id: memberId, type: 'lesson', ref_id: lessonId,
-      points: 0, local_date: today, month_key: today.slice(0, 7),
-      created_at: istNow_(now), revoked_at: '', revoked_by: '', revoke_reason: ''
-    });
-    return ok_({});
-  });
-}
-
-function markAttendance(token, sessionId, code) {
-  const auth = requireSession_(token, ['member']);
-  if (auth.error) return auth.error;
-  const cleanCode = String(code || '').trim();
-  if (!cleanCode) return err_('INVALID_CODE', 'Enter the session attendance code.');
-
-  return withLock_(function () {
-    const ses = readTab_('Content').find(function (c) {
-      return c.id === sessionId && c.kind === 'session' && toBool_(c.published);
-    });
-    if (!ses) return err_('NOT_FOUND', 'Session not found.');
-
-    const now = new Date();
-    const nowIso = istNow_(now);
-    if (ses.starts_at && nowIso < String(ses.starts_at)) return err_('NOT_STARTED', 'Session has not started yet.');
-    if (ses.ends_at && nowIso > String(ses.ends_at)) return err_('ENDED', 'Session attendance window has ended.');
-
-    const pepper = prop_('OTP_PEPPER');
-    if (sha256_(cleanCode + pepper) !== String(ses.code_hash)) {
-      return err_('WRONG_CODE', 'Incorrect attendance code.');
-    }
-
-    const memberId = auth.member.member_id;
-    const dup = readTab_('Activity').some(function (a) {
-      return a.member_id === memberId && a.type === 'session' && a.ref_id === sessionId && !a.revoked_at;
-    });
-    if (dup) return err_('DUPLICATE', 'Attendance already marked.');
-
-    const today = istDate_(now);
-    appendRow_('Activity', {
-      id: Utilities.getUuid(), member_id: memberId, type: 'session', ref_id: sessionId,
-      points: 0, local_date: today, month_key: today.slice(0, 7),
-      created_at: nowIso, revoked_at: '', revoked_by: '', revoke_reason: ''
-    });
-    return ok_({});
   });
 }
 
@@ -424,21 +181,45 @@ function saveClaimProof_(base64, mime) {
   const folder = DriveApp.getFolderById(folderId);
   const ext = mime.split('/')[1];
   const file = folder.createFile(Utilities.newBlob(bytes, mime, 'claim-proof-' + Date.now() + '.' + ext));
-  try {
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  } catch (e) {
-    console.error('Claim proof sharing warning:', e);
-  }
   return { fileId: file.getId() };
+}
+
+function trashClaimProof_(fileId) {
+  try {
+    DriveApp.getFileById(fileId).setTrashed(true);
+  } catch (e) {
+    console.error('Could not trash unused claim proof ' + fileId + ':', e);
+  }
+}
+
+function checkClaim_(memberId, monthKey, milestoneId) {
+  if (!canClaimMonth_(monthKey)) {
+    return { error: err_('CLAIM_CLOSED', 'Claims for ' + monthKey + ' are closed.') };
+  }
+  const ms = readTab_('Milestones').find(function (m) {
+    return m.id === milestoneId && toBool_(m.active);
+  });
+  if (!ms) return { error: err_('NOT_FOUND', 'Milestone not found.') };
+
+  if (memberPoints_(memberId, monthKey).monthPoints < Number(ms.points_required)) {
+    return { error: err_('NOT_ENOUGH_POINTS', 'You need ' + ms.points_required + ' lots this month to claim this reward.') };
+  }
+
+  // A declined claim may be sent again as a new row.
+  const dup = readTab_('Claims').some(function (c) {
+    return c.member_id === memberId && String(c.month_key) === String(monthKey) &&
+      c.milestone_id === milestoneId && c.status !== 'rejected';
+  });
+  if (dup) return { error: err_('DUPLICATE', 'Already claimed for this month.') };
+  return { milestone: ms };
 }
 
 function claimReward(token, monthKey, milestoneId, proofBase64, proofMime) {
   const auth = requireSession_(token, ['member']);
   if (auth.error) return auth.error;
-  const now = new Date();
-  if (!canClaimMonth_(monthKey, now)) {
-    return err_('CLAIM_CLOSED', 'Claims for ' + monthKey + ' are closed.');
-  }
+  const memberId = auth.member.member_id;
+  const pre = checkClaim_(memberId, monthKey, milestoneId);
+  if (pre.error) return pre.error;
 
   let proofId = '';
   if (proofBase64 && proofMime) {
@@ -447,40 +228,37 @@ function claimReward(token, monthKey, milestoneId, proofBase64, proofMime) {
     proofId = up.fileId;
   }
 
-  return withLock_(function () {
-    const ms = readTab_('Milestones').find(function (m) {
-      return m.id === milestoneId && toBool_(m.active);
+  let saved = false;
+  let res;
+  try {
+    res = withLock_(function () {
+      const chk = checkClaim_(memberId, monthKey, milestoneId);
+      if (chk.error) return chk.error;
+
+      const nowIso = istNow_();
+      const claim = {
+        id: Utilities.getUuid(),
+        member_id: memberId,
+        month_key: monthKey,
+        milestone_id: milestoneId,
+        title_snapshot: chk.milestone.title,
+        status: 'pending',
+        admin_note: '',
+        proof_image_id: proofId,
+        created_at: nowIso,
+        updated_at: nowIso
+      };
+      appendRow_('Claims', claim);
+      saved = true;
+      return ok_({ claim: claim });
     });
-    if (!ms) return err_('NOT_FOUND', 'Milestone not found.');
-
-    const memberId = auth.member.member_id;
-    const pts = memberPoints_(memberId, monthKey).monthPoints;
-    if (pts < Number(ms.points_required)) {
-      return err_('NOT_ENOUGH_POINTS', 'You need ' + ms.points_required + ' lots this month to claim this reward.');
-    }
-
-    const dup = readTab_('Claims').some(function (c) {
-      return c.member_id === memberId && String(c.month_key) === String(monthKey) && c.milestone_id === milestoneId;
-    });
-    if (dup) return err_('DUPLICATE', 'Already claimed for this month.');
-
-    const nowIso = istNow_(now);
-    const claim = {
-      id: Utilities.getUuid(),
-      member_id: memberId,
-      month_key: monthKey,
-      milestone_id: milestoneId,
-      title_snapshot: ms.title,
-      status: 'pending',
-      admin_note: '',
-      proof_image_id: proofId,
-      created_at: nowIso,
-      updated_at: nowIso
-    };
-    appendRow_('Claims', claim);
-    sendTelegramAlert_('New reward claim: ' + (auth.member.name || auth.member.email) + ' (' + auth.member.mt5_id + ') — ' + ms.title + ' (' + monthKey + ')' + (proofId ? ' [Proof attached]' : ''));
-    return ok_({ claim: claim });
-  });
+  } finally {
+    if (proofId && !saved) trashClaimProof_(proofId);
+  }
+  if (res.ok) {
+    sendTelegramAlert_('New reward claim: ' + (auth.member.name || auth.member.email) + ' (' + auth.member.mt5_id + ') — ' + res.data.claim.title_snapshot + ' (' + monthKey + ')' + (proofId ? ' [Proof attached]' : ''));
+  }
+  return res;
 }
 
 function getLeaderboard(token) {
@@ -533,7 +311,7 @@ function getAnnouncements(token, offset) {
       title: c.title,
       body: c.body,
       link: safeHttps_(c.link),
-      imageUrl: c.image_id ? 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(c.image_id) : '',
+      imageUrl: driveImageUrl_(c.image_id),
       pinned: toBool_(c.pinned),
       createdAt: c.created_at
     };

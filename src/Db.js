@@ -3,8 +3,6 @@ const TZ_ = 'Asia/Kolkata';
 const SCHEMA_ = {
   Members: ['member_id', 'email', 'mt5_id', 'name', 'telegram_username', 'status', 'leaderboard_opt_in', 'verified', 'verified_at', 'created_at', 'updated_at', 'phone', 'broker'],
   Sessions: ['token_hash', 'member_id', 'role', 'email', 'mt5_id', 'expires_at', 'created_at'],
-  Journal: ['id', 'member_id', 'local_date', 'traded', 'setup_or_reason', 'risk_percent', 'followed_plan', 'learned', 'created_at'],
-  Reviews: ['id', 'member_id', 'week_key', 'went_well', 'to_improve', 'created_at'],
   Activity: ['id', 'member_id', 'type', 'ref_id', 'points', 'local_date', 'month_key', 'created_at', 'revoked_at', 'revoked_by', 'revoke_reason'],
   Content: ['id', 'kind', 'title', 'body', 'link', 'image_id', 'starts_at', 'ends_at', 'code_hash', 'published', 'pinned', 'created_at', 'updated_at'],
   Milestones: ['id', 'points_required', 'title', 'description', 'active', 'sort'],
@@ -61,18 +59,6 @@ function istMonth_(d) {
   return Utilities.formatDate(d || new Date(), TZ_, 'yyyy-MM');
 }
 
-function istWeekKey_(d) {
-  // Monday-to-Sunday week key in Asia/Kolkata: YYYY-MM-DD of that Monday
-  const date = d || new Date();
-  const ymd = istDate_(date);
-  const parts = ymd.split('-');
-  const utc = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
-  const day = utc.getUTCDay(); // 0=Sun..6=Sat
-  const diff = day === 0 ? -6 : 1 - day;
-  utc.setUTCDate(utc.getUTCDate() + diff);
-  return utc.toISOString().slice(0, 10);
-}
-
 function sha256_(text) {
   const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8);
   return bytes.map(function (b) {
@@ -81,13 +67,28 @@ function sha256_(text) {
   }).join('');
 }
 
+// True only for a real calendar day in YYYY-MM-DD form (Date.parse rolls 31 Feb over to March).
+function isRealDate_(ymd) {
+  const p = String(ymd).split('-').map(Number);
+  const d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === ymd;
+}
+
+// Re-entrant: only the outermost call takes and releases the script lock.
+let lockDepth_ = 0;
+
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  if (lockDepth_ === 0) lock.waitLock(15000);
+  lockDepth_++;
   try {
     return fn();
   } finally {
-    lock.releaseLock();
+    lockDepth_--;
+    if (lockDepth_ === 0) {
+      // Sheet writes are buffered: push them out before another execution can read.
+      try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+    }
   }
 }
 
@@ -125,6 +126,12 @@ function sheet_(name) {
   return sheet;
 }
 
+function ensureRows_(sheet, count) {
+  const max = sheet.getMaxRows();
+  if (max < count) sheet.insertRowsAfter(max, count - max);
+}
+
+// Callers hold withLock_. New rows go in before old ones are cleared, so a failed write never empties the tab.
 function writeTab_(name, rows) {
   const cols = SCHEMA_[name];
   if (!cols) throw new Error('Unknown tab: ' + name);
@@ -137,25 +144,32 @@ function writeTab_(name, rows) {
       return v === undefined || v === null ? '' : escapeFormula_(v);
     }));
   }
-  sheet.clearContents();
+  const oldLast = sheet.getLastRow();
+  ensureRows_(sheet, matrix.length);
   const range = sheet.getRange(1, 1, matrix.length, cols.length);
   range.setNumberFormat('@');
   range.setValues(matrix);
+  if (oldLast > matrix.length) {
+    sheet.getRange(matrix.length + 1, 1, oldLast - matrix.length, sheet.getLastColumn()).clearContent();
+  }
   sheet.setFrozenRows(1);
 }
 
 function appendRow_(name, obj) {
   const cols = SCHEMA_[name];
   if (!cols) throw new Error('Unknown tab: ' + name);
-  const sheet = sheet_(name);
   const row = cols.map(function (c) {
     const v = obj[c];
     return v === undefined || v === null ? '' : escapeFormula_(v);
   });
-  const nextRow = sheet.getLastRow() + 1;
-  const range = sheet.getRange(nextRow, 1, 1, cols.length);
-  range.setNumberFormat('@');
-  range.setValues([row]);
+  withLock_(function () {
+    const sheet = sheet_(name);
+    const nextRow = sheet.getLastRow() + 1;
+    ensureRows_(sheet, nextRow);
+    const range = sheet.getRange(nextRow, 1, 1, cols.length);
+    range.setNumberFormat('@');
+    range.setValues([row]);
+  });
 }
 
 function audit_(actorEmail, action, targetId, details) {

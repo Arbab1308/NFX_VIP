@@ -1,718 +1,1325 @@
+<style>
+  /* Admin screens. Shared tokens and components: Styles.html */
+  .a-lead { max-width: 65ch; margin: calc(-1 * var(--s-3)) 0 var(--s-6); color: var(--mute); }
+  .a-form { margin-bottom: var(--s-8); scroll-margin-top: 96px; }
+  .a-form .check { margin-bottom: var(--s-4); font-weight: 600; font-size: 14px; }
+  .a-form .field-error { margin-bottom: var(--s-4); }
+  .a-notice { flex-wrap: wrap; align-items: center; margin-bottom: var(--s-4); }
+  .a-notice > span { flex: 1 1 200px; }
+  .a-results { transition: opacity 200ms var(--ease); }
+  .a-results[aria-busy="true"] { opacity: .55; }
+  .a-count { margin-bottom: var(--s-3); font-size: 14px; color: var(--mute); }
+  .a-pager { margin-top: var(--s-5); }
+
+  .a-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-5); margin-bottom: var(--s-6); }
+  .a-hero-main { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); }
+  .a-hero-text { font: 500 28px/1.15 var(--serif); }
+
+  .a-table .a-wrap { min-width: 150px; max-width: 280px; overflow-wrap: anywhere; }
+  .a-table .a-nowrap { white-space: nowrap; }
+  .a-table .actions-row { flex-wrap: nowrap; }
+  .a-table .btn { padding: 0 16px; }
+  .a-sub { display: block; font-size: 13px; color: var(--mute); overflow-wrap: anywhere; }
+
+  .a-block { margin-bottom: var(--s-5); }
+  .a-block h3 { display: flex; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-2); font: 600 15px/1.4 var(--sans); }
+  .a-block ul { max-height: 240px; margin: 0; padding: 0; overflow-y: auto; list-style: none; font-size: 14px; }
+  .a-block li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .a-block li:last-child { border-bottom: 0; }
+
+  .a-item { display: flex; gap: var(--s-4); align-items: flex-start; }
+  .a-item > div { min-width: 0; display: grid; gap: var(--s-2); }
+  .a-thumb { width: 64px; height: 64px; flex-shrink: 0; border-radius: var(--r-input); object-fit: cover; }
+  .a-clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; color: var(--mute); }
+
+  .a-ms { display: grid; grid-template-columns: minmax(0, 1.1fr) 200px minmax(0, 1.5fr) auto; gap: var(--s-4); align-items: end; padding: var(--s-5) 0; border-bottom: 1px solid var(--line); }
+  .a-ms:first-child { padding-top: 0; }
+  .a-ms .field { margin: 0; }
+  @media (max-width: 1099px) {
+    .a-ms { grid-template-columns: minmax(0, 1fr) 200px; }
+    .a-ms .field:nth-child(3) { grid-column: 1 / -1; }
+    .a-ms .btn { justify-self: start; }
+  }
+  @media (max-width: 479px) { .a-ms { grid-template-columns: minmax(0, 1fr); } }
+  .a-foot { margin-top: var(--s-5); }
+  .a-ladder { display: grid; gap: var(--s-4); margin: 0; padding: 0; list-style: none; }
+  .a-ladder li { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: var(--s-1) var(--s-4); align-items: baseline; }
+  .a-ladder .a-target { font: 600 26px/1.1 var(--serif); color: var(--wine); }
+  .a-rung { grid-column: 1 / -1; height: 8px; border-radius: 999px; box-shadow: var(--dn); }
+  .a-rung > div { height: 100%; min-width: 8px; border-radius: 999px; background: var(--wine); }
+
+  .a-claim-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); width: 100%; }
+  .a-claim-head h2 { font: 600 24px/1.2 var(--serif); }
+  .a-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--s-3) var(--s-5); width: 100%; margin: 0; }
+  .a-facts dt { font-size: 14px; color: var(--mute); }
+  .a-facts dd { margin: 0; font-weight: 600; }
+  .a-proof { display: block; max-width: 100%; max-height: 75vh; border-radius: var(--r-row); }
+
+  .a-find { display: flex; gap: var(--s-2); }
+  .a-find input { flex: 1; min-width: 0; }
+  .a-opts { display: grid; gap: var(--s-2); }
+  .a-opts:empty { display: none; }
+  .a-opts .btn { justify-content: flex-start; padding: 10px 18px; border-radius: var(--r-row); text-align: left; }
+  .a-opts .btn > span { min-width: 0; }
+</style>
 <script>
   const ADMIN_TABS = [
     { id: 'overview', label: 'Overview' },
     { id: 'members', label: 'Members' },
     { id: 'import', label: 'Import' },
-    { id: 'lots', label: 'Lots upload' },
-    { id: 'verify', label: 'Daily verification' },
+    { id: 'lots', label: 'Lots upload', short: 'Lots' },
+    { id: 'verify', label: 'Daily verification', short: 'Verify' },
     { id: 'content', label: 'Content' },
     { id: 'rules', label: 'Rules' },
     { id: 'claims', label: 'Claims' },
-    { id: 'activity', label: 'Lot adjustments' },
-    { id: 'audit', label: 'Audit log' }
+    { id: 'activity', label: 'Lot adjustments', short: 'Adjust' },
+    { id: 'audit', label: 'Audit log', short: 'Audit' }
   ];
 
   function renderAdminNav(activeId) {
-    const side = el('sidebar-nav');
-    side.textContent = '';
-    ADMIN_TABS.forEach(function (t) {
-      const b = mk('button', 'nav-item', t.label);
-      b.type = 'button';
-      if (t.id === activeId) b.setAttribute('aria-current', 'page');
-      b.onclick = function () { openAdminTab(t.id); };
-      side.appendChild(b);
-    });
-
-    const bot = el('bottom-nav');
-    bot.textContent = '';
-    ['overview', 'lots', 'members', 'claims'].forEach(function (id) {
-      const t = ADMIN_TABS.find(function (x) { return x.id === id; });
-      const b = mk('button', 'bottom-btn', t.label.split(' ')[0]);
-      b.type = 'button';
-      if (t.id === activeId) b.setAttribute('aria-current', 'page');
-      b.onclick = function () { openAdminTab(t.id); };
-      bot.appendChild(b);
-    });
-    const more = mk('button', 'bottom-btn', 'More');
-    more.type = 'button';
-    more.onclick = function () {
-      const sheet = el('more-sheet');
-      sheet.textContent = '';
-      ['import', 'verify', 'content', 'rules', 'activity', 'audit'].forEach(function (id) {
-        const t = ADMIN_TABS.find(function (x) { return x.id === id; });
-        const b = mk('button', 'nav-item', t.label);
-        b.type = 'button';
-        b.onclick = function () { openAdminTab(t.id); };
-        sheet.appendChild(b);
-      });
-      sheet.classList.toggle('hidden');
-    };
-    bot.appendChild(more);
+    renderNav(ADMIN_TABS, activeId, ['overview', 'lots', 'members', 'claims'], openAdminTab);
   }
 
   function openAdminTab(tabId) {
-    el('more-sheet').classList.add('hidden');
     App.currentTab = tabId;
     renderAdminNav(tabId);
-    const main = el('main-view');
-    main.textContent = '';
-    main.appendChild(mk('p', 'field-hint', STRINGS.loading));
-
+    const main = freshMain();
     if (tabId === 'overview') loadAdminOverview(main);
-    else if (tabId === 'members') loadAdminMembers(main, '', 'all', 1);
+    else if (tabId === 'members') loadAdminMembers(main);
     else if (tabId === 'import') loadAdminImport(main);
     else if (tabId === 'lots') loadAdminLots(main);
     else if (tabId === 'verify') loadAdminVerify(main);
-    else if (tabId === 'content') loadAdminContent(main, 'announcement');
+    else if (tabId === 'content') loadAdminContent(main);
     else if (tabId === 'rules') loadAdminRules(main);
-    else if (tabId === 'claims') loadAdminClaims(main, 'pending');
+    else if (tabId === 'claims') loadAdminClaims(main);
     else if (tabId === 'activity') loadAdminActivity(main);
-    else if (tabId === 'audit') loadAdminAudit(main, 0);
+    else if (tabId === 'audit') loadAdminAudit(main);
   }
+
+  // ---- Shared admin helpers ----
+
+  function admBtn(label, cls, onClick) {
+    const b = mk('button', 'btn' + (cls ? ' ' + cls : ''), label);
+    b.type = 'button';
+    if (onClick) b.onclick = onClick;
+    return b;
+  }
+
+  function admRow(nodes, cls) {
+    const r = mk('div', 'actions-row' + (cls ? ' ' + cls : ''));
+    nodes.forEach(function (n) { if (n) r.appendChild(n); });
+    return r;
+  }
+
+  function admHead(main, title, btns) {
+    main.textContent = '';
+    const head = mk('div', 'view-head');
+    head.appendChild(mk('h1', 'view-title', title));
+    if (btns) head.appendChild(admRow(btns));
+    main.appendChild(head);
+  }
+
+  function admBadge(text, cls, iconName) {
+    const b = mk('span', 'badge' + (cls ? ' ' + cls : ''));
+    if (iconName) b.appendChild(icon(iconName));
+    b.appendChild(mk('span', '', text));
+    return b;
+  }
+
+  function admNotice(iconName, text, btn) {
+    const n = mk('div', 'notice a-notice');
+    n.appendChild(icon(iconName));
+    n.appendChild(mk('span', '', text));
+    if (btn) n.appendChild(btn);
+    return n;
+  }
+
+  function admEmpty(text) { return mk('p', 'state-box', text); }
+
+  function admError() {
+    const e = mk('div', 'field-error');
+    e.setAttribute('role', 'alert');
+    return e;
+  }
+
+  function admShow(v) { return v === undefined || v === null || v === '' ? '—' : String(v); }
+
+  function admMonth(key) {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(key || ''));
+    const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    return m && names[m[2] - 1] ? names[m[2] - 1] + ' ' + m[1] : admShow(key);
+  }
+
+  // Rewards run for one calendar month: '2026-12' -> '1 to 31 December 2026'
+  function admTimeline(key) {
+    const m = /^(\d{4})-(\d{2})$/.exec(String(key || ''));
+    return m ? '1 to ' + new Date(Date.UTC(m[1], m[2], 0)).getUTCDate() + ' ' + admMonth(key) : admShow(key);
+  }
+
+  // Server times are already IST text, so format the text and never shift it to the browser's zone.
+  function admDate(v) {
+    const m = /^(\d{4}-\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(v || ''));
+    if (!m) return admShow(v);
+    const month = admMonth(m[1]).split(' ');
+    const day = Number(m[2]) + ' ' + month[0].slice(0, 3) + ' ' + month[1];
+    return m[3] ? day + ', ' + (m[3] % 12 || 12) + ':' + m[4] + (m[3] < 12 ? ' am' : ' pm') : day;
+  }
+
+  function admPlural(n, one, many) { return n + ' ' + (n === 1 ? one : many || one + 's'); }
+
+  function admMetrics(pairs) {
+    const strip = mk('div', 'desk-strip');
+    pairs.forEach(function (p) {
+      const box = mk('div', 'desk-metric');
+      box.appendChild(mk('span', 'desk-metric-label', p[0]));
+      box.appendChild(mk('span', 'desk-metric-val num', p[1] === undefined ? 0 : p[1]));
+      strip.appendChild(box);
+    });
+    return strip;
+  }
+
+  function admTable(label, headers) {
+    const wrap = mk('div', 'table-scroll');
+    wrap.tabIndex = 0;
+    wrap.setAttribute('role', 'region');
+    wrap.setAttribute('aria-label', label);
+    const tbl = mk('table', 'data-table a-table');
+    const thead = mk('thead'), hr = mk('tr'), tbody = mk('tbody');
+    headers.forEach(function (h) {
+      const th = mk('th', '', h);
+      th.scope = 'col';
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr); tbl.appendChild(thead); tbl.appendChild(tbody); wrap.appendChild(tbl);
+    return { wrap: wrap, tbody: tbody };
+  }
+
+  // cells: [[class, text or node], ...]
+  function admTr(tbody, cells) {
+    const tr = mk('tr');
+    cells.forEach(function (c) {
+      const td = mk('td', c[0]);
+      if (c[1] instanceof Node) td.appendChild(c[1]); else td.textContent = admShow(c[1]);
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  }
+
+  // One results area per screen. A newer request always wins over a slower older reply.
+  function admResults(main) {
+    const box = mk('div', 'a-results');
+    const sk = mk('div', 'skeleton');
+    sk.setAttribute('role', 'status');
+    sk.setAttribute('aria-label', STRINGS.loading);
+    sk.appendChild(mk('div')); sk.appendChild(mk('div'));
+    box.appendChild(sk);
+    main.appendChild(box);
+    let seq = 0;
+    return function load(fn, args, render) {
+      const my = ++seq;
+      const settle = function (show) {
+        if (my !== seq) return;
+        box.removeAttribute('aria-busy');
+        box.inert = false;
+        box.textContent = '';
+        show();
+      };
+      box.setAttribute('aria-busy', 'true');
+      box.inert = true;
+      callApi(fn, [App.token].concat(args), function (d) {
+        settle(function () { render(box, d); });
+      }, function (err) {
+        settle(function () { renderErrorRetry(box, err.message, function () { load(fn, args, render); }); });
+      });
+    };
+  }
+
+  // Runs a change; `area` cannot be pressed again until the server answers.
+  function admAct(area, fn, args, okMsg, done) {
+    area.inert = true;
+    callApi(fn, [App.token].concat(args), function () {
+      showToast(okMsg);
+      done();
+    }, function (err) {
+      area.inert = false;
+      showToast(err.message, true);
+    });
+  }
+
+  // A page has one slot, so opening a form replaces the one already open.
+  function admForm(slot, title, trigger) {
+    const form = mk('form', 'card a-form');
+    form.noValidate = true;
+    form.onsubmit = function (e) { e.preventDefault(); };
+    const h = mk('h2', 'section-title', title);
+    h.id = 'a-form-title';
+    form.setAttribute('aria-labelledby', h.id);
+    form.appendChild(h);
+    return {
+      node: form,
+      open: function () {
+        slot.replaceChildren(form);
+        form.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+        form.querySelector('input, textarea').focus({ preventScroll: true });
+      },
+      close: function () {
+        if (form.parentNode !== slot) return;
+        slot.replaceChildren();
+        if (trigger.isConnected) trigger.focus();
+      }
+    };
+  }
+
+  function admCheck(parent, id, label, checked) {
+    const l = mk('label', 'check');
+    const c = mk('input');
+    c.type = 'checkbox'; c.id = id; c.checked = checked === true;
+    l.appendChild(c); l.appendChild(mk('span', '', label));
+    parent.appendChild(l);
+    return c;
+  }
+
+  function admHint(input, text) {
+    const h = mk('span', 'field-hint', text);
+    h.id = input.id + '-hint';
+    input.setAttribute('aria-describedby', h.id);
+    input.closest('.field').appendChild(h);
+    return h;
+  }
+
+  // Quoted CSV cell; a leading ' stops spreadsheets from running member text as a formula.
+  function admCsvCell(v) {
+    let s = v === undefined || v === null ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+
+  function admDownload(name, text) {
+    const url = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' }));
+    const a = mk('a');
+    a.href = url; a.download = name;
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  // Find a member by name, email or MT5 ID. onPick(member), or onPick(null) once the choice is edited away.
+  function admMemberPicker(parent, id, label, onPick) {
+    const inp = addField(parent, id, label, '', 'Name, email or MT5 ID');
+    inp.autocomplete = 'off';
+    const field = inp.parentNode;
+    const row = mk('div', 'a-find');
+    const out = mk('div', 'a-opts');
+    out.setAttribute('role', 'status');
+    let picked = null, seq = 0;
+
+    function say(text) { out.replaceChildren(mk('span', 'field-hint', text)); }
+    function pick(m) {
+      seq += 1;
+      picked = m;
+      inp.value = m.name || m.email || '';
+      say('Selected: ' + [m.name, m.email, 'MT5 ' + admShow(m.mt5Id)].filter(Boolean).join(', '));
+      inp.focus();
+      onPick(m);
+    }
+    function find() {
+      const q = inp.value.trim();
+      if (!q) { say('Type a name, email or MT5 ID first.'); return; }
+      const my = ++seq;
+      say('Searching...');
+      callApi('adminListMembers', [App.token, q, 'all', 1], function (d) {
+        if (my !== seq) return;
+        const items = d.items || [];
+        if (!items.length) { say('No member matches "' + q + '".'); return; }
+        out.textContent = '';
+        items.slice(0, 8).forEach(function (m) {
+          const b = admBtn('', '', function () { pick(m); });
+          const s = mk('span', '', m.name || m.email);
+          s.appendChild(mk('span', 'a-sub num', admShow(m.email) + ', MT5 ' + admShow(m.mt5Id) + (m.status === 'blocked' ? ', blocked' : '')));
+          b.appendChild(s);
+          out.appendChild(b);
+        });
+        if (d.total > 8) out.appendChild(mk('span', 'field-hint', (d.total - 8) + ' more match. Type more to narrow it down.'));
+      }, function (err) { if (my === seq) say(err.message); });
+    }
+    inp.oninput = function () {
+      seq += 1;
+      out.textContent = '';
+      if (picked) { picked = null; onPick(null); }
+    };
+    inp.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); find(); } };
+    row.appendChild(inp); row.appendChild(admBtn('Find', '', find));
+    field.appendChild(row); field.appendChild(out);
+    return { clear: function () { seq += 1; picked = null; inp.value = ''; out.textContent = ''; } };
+  }
+
+  // ---- Overview ----
 
   function loadAdminOverview(main) {
     callApi('adminOverview', [App.token], function (d) {
-      main.textContent = '';
-      const head = mk('div', 'view-head');
-      head.appendChild(mk('h1', 'view-title', 'Admin overview'));
-      const rc = mk('button', 'btn btn-primary', 'Review claims'); rc.type = 'button';
-      rc.onclick = function () { openAdminTab('claims'); };
-      head.appendChild(rc);
-      main.appendChild(head);
+      admHead(main, 'Overview');
 
-      d.warnings.forEach(function (w) {
-        main.appendChild(mk('p', 'field-error', w));
+      (d.warnings || []).forEach(function (w) {
+        const tab = /verification/i.test(w) ? 'verify' : (/lots/i.test(w) ? 'lots' : '');
+        main.appendChild(admNotice('alert', w, tab && admBtn(tab === 'verify' ? 'Upload verification' : 'Upload lots', '', function () { openAdminTab(tab); })));
       });
 
-      const strip = mk('div', 'desk-strip');
-      [
-        ['Active verified', String(d.activeMembers)],
-        ['Pending claims', String(d.pendingClaims)],
-        ["Today's journals", String(d.todayJournals)],
-        ['Email quota left', String(d.emailQuotaLeft)],
-        ['Email send failures', String(d.emailSendFailures || 0)],
-        ['Last verification', d.lastVerificationAt ? d.lastVerificationAt.slice(0, 10) : 'Never'],
-        ['Last lots upload', d.lastLotsAt ? d.lastLotsAt.slice(0, 10) : 'Never']
-      ].forEach(function (pair) {
-        const box = mk('div', 'desk-metric');
-        box.appendChild(mk('span', 'desk-metric-label', pair[0]));
-        box.appendChild(mk('span', 'desk-metric-val num', pair[1]));
-        strip.appendChild(box);
+      const pending = Number(d.pendingClaims) || 0;
+      const hero = mk('section', 'card night a-hero');
+      const text = mk('div', 'a-hero-main');
+      if (pending) {
+        const n = mk('span', 'big-stat num');
+        countUp(n, pending);
+        text.appendChild(n);
+      }
+      text.appendChild(mk('h2', 'a-hero-text', pending ? (pending === 1 ? 'claim is waiting for review' : 'claims are waiting for review') : 'No claims are waiting for review'));
+      hero.appendChild(text);
+      hero.appendChild(admBtn(pending ? 'Review claims' : 'Open claims', pending ? 'btn-primary' : '', function () { openAdminTab('claims'); }));
+      main.appendChild(hero);
+
+      main.appendChild(admMetrics([
+        ['Active and verified', d.activeMembers],
+        ['Emails left today', d.emailQuotaLeft],
+        ['Failed emails, all time', d.emailSendFailures]
+      ]));
+
+      const sec = mk('section', 'section-block');
+      sec.appendChild(mk('h2', 'section-title', 'Daily files'));
+      const list = mk('div', 'list-stack');
+      [['Verification', d.lastVerificationAt, 'verify'], ['Lots', d.lastLotsAt, 'lots']].forEach(function (f) {
+        const row = mk('div', 'list-row');
+        const info = mk('div');
+        info.appendChild(mk('strong', '', f[0]));
+        info.appendChild(mk('div', 'field-hint num', f[1] ? 'Last updated ' + admDate(f[1]) : 'Nothing uploaded yet'));
+        row.appendChild(info);
+        const b = admBtn('Upload', '', function () { openAdminTab(f[2]); });
+        b.setAttribute('aria-label', 'Upload ' + f[0].toLowerCase());
+        row.appendChild(b);
+        list.appendChild(row);
       });
-      main.appendChild(strip);
+      sec.appendChild(list);
+      main.appendChild(sec);
     }, function (err) { renderErrorRetry(main, err.message, function () { loadAdminOverview(main); }); });
   }
 
-  function loadAdminMembers(main, query, statusFilter, page) {
-    callApi('adminListMembers', [App.token, query, statusFilter, page], function (d) {
-      main.textContent = '';
-      const head = mk('div', 'view-head');
-      head.appendChild(mk('h1', 'view-title', 'Members (' + d.total + ')'));
-      const btns = mk('div', 'actions-row');
-      const addB = mk('button', 'btn btn-primary', 'Add member'); addB.type = 'button';
-      addB.onclick = function () { openMemberForm(main, null); };
-      const expB = mk('button', 'btn', 'Export CSV'); expB.type = 'button';
-      expB.onclick = function () {
-        const lines = ['email,mt5_id,name,telegram_username,status,verified'].concat(d.items.map(function (m) {
-          return [m.email, m.mt5Id, m.name, m.telegramUsername, m.status, m.verified].map(function (v) {
-            return '"' + String(v || '').replace(/"/g, '""') + '"';
-          }).join(',');
-        }));
-        const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob); a.download = 'members.csv'; a.click();
-      };
-      btns.appendChild(addB); btns.appendChild(expB);
-      head.appendChild(btns);
-      main.appendChild(head);
+  // ---- Members ----
 
-      const bar = mk('div', 'filter-bar');
-      const qInp = mk('input'); qInp.id = 'adm-mem-q'; qInp.setAttribute('aria-label', 'Search members'); qInp.placeholder = 'Search email, name, MT5 ID'; qInp.value = query;
-      const stSel = mk('select'); stSel.id = 'adm-mem-st'; stSel.setAttribute('aria-label', 'Filter status');
-      ['all', 'active', 'blocked'].forEach(function (v) {
-        const o = mk('option', '', v); o.value = v; if (v === statusFilter) o.selected = true; stSel.appendChild(o);
-      });
-      const go = mk('button', 'btn', 'Filter'); go.type = 'button';
-      go.onclick = function () { loadAdminMembers(main, qInp.value, stSel.value, 1); };
-      bar.appendChild(qInp); bar.appendChild(stSel); bar.appendChild(go);
-      main.appendChild(bar);
+  function loadAdminMembers(main) {
+    let query = '', status = 'all', page = 1;
+    const addB = admBtn('Add member', 'btn-primary', function () { openMemberForm(slot, null, addB, refresh); });
+    const expB = admBtn('Export CSV', '', function () {
+      setBusy(expB, true, 'Exporting...', 'Export CSV');
+      callApi('adminExportMembers', [App.token, query, status], function (d) {
+        setBusy(expB, false, 'Exporting...', 'Export CSV');
+        const items = d.items || [];
+        admDownload('members.csv', ['email,mt5_id,name,telegram_username,status,verified'].concat(items.map(function (m) {
+          return [m.email, m.mt5Id, m.name, m.telegramUsername, m.status, m.verified === true].map(admCsvCell).join(',');
+        })).join('\r\n'));
+        showToast('Exported ' + admPlural(items.length, 'member') + '.');
+      }, function (err) { setBusy(expB, false, 'Exporting...', 'Export CSV'); showToast(err.message, true); });
+    });
+    admHead(main, 'Members', [addB, expB]);
+    const slot = mk('div');
+    main.appendChild(slot);
 
-      if (!d.items.length) {
-        main.appendChild(mk('p', 'field-hint', 'No members match this filter.'));
-      } else {
-        const tw = mk('div', 'table-scroll');
-        const tbl = mk('table', 'data-table');
-        const thead = mk('thead');
-        const hr = mk('tr');
-        ['Name', 'Email', 'MT5 ID', 'Status', 'Verified', 'Actions'].forEach(function (h) { hr.appendChild(mk('th', '', h)); });
-        thead.appendChild(hr); tbl.appendChild(thead);
-        const tbody = mk('tbody');
-        d.items.forEach(function (m) {
-          const tr = mk('tr');
-          tr.appendChild(mk('td', '', m.name || '—'));
-          tr.appendChild(mk('td', '', m.email));
-          tr.appendChild(mk('td', 'num', m.mt5Id));
-          tr.appendChild(mk('td', '', m.status));
-          tr.appendChild(mk('td', '', m.verified ? 'Yes' : 'No'));
-          const actTd = mk('td');
-          const rBtns = mk('div', 'actions-row');
-          const ed = mk('button', 'btn', 'Edit'); ed.type = 'button';
-          ed.onclick = function () { openMemberForm(main, m); };
-          const nextSt = m.status === 'active' ? 'blocked' : 'active';
-          const sb = mk('button', 'btn', m.status === 'active' ? 'Block' : 'Unblock'); sb.type = 'button';
-          sb.onclick = function () {
-            openConfirmDialog((m.status === 'active' ? 'Block ' : 'Unblock ') + m.email + '?', m.status === 'active' ? 'Block' : 'Unblock', function () {
-              callApi('adminSetStatus', [App.token, m.memberId, nextSt], function () {
-                showToast('Member updated.'); loadAdminMembers(main, query, statusFilter, page);
-              }, function (err) { showToast(err.message, true); });
+    const bar = mk('form', 'filter-bar');
+    bar.setAttribute('role', 'search');
+    const qInp = mk('input');
+    qInp.id = 'adm-mem-q';
+    qInp.setAttribute('aria-label', 'Search members by email, name or MT5 ID');
+    qInp.placeholder = 'Email, name or MT5 ID';
+    const go = admBtn('Search');
+    go.type = 'submit';
+    bar.onsubmit = function (e) { e.preventDefault(); query = qInp.value.trim(); page = 1; refresh(); };
+    bar.appendChild(qInp); bar.appendChild(go);
+    bar.appendChild(segmented('Member status', [['all', 'All'], ['active', 'Active'], ['blocked', 'Blocked']], status, function (v) {
+      status = v; query = qInp.value.trim(); page = 1; refresh();
+    }));
+    main.appendChild(bar);
+    const load = admResults(main);
+
+    function refresh() {
+      load('adminListMembers', [query, status, page], function (box, d) {
+        const items = d.items || [];
+        const count = mk('p', 'a-count num', admPlural(d.total || 0, 'member') + (query || status !== 'all' ? ' found' : ''));
+        count.setAttribute('role', 'status');
+        box.appendChild(count);
+        if (!items.length) {
+          box.appendChild(admEmpty(query || status !== 'all' ? 'No members match this search. Try another name, email or MT5 ID, or choose All.' : 'No members yet. Add one here or use Import for a whole list.'));
+          return;
+        }
+        const t = admTable('Members', ['Name', 'Email', 'MT5 ID', 'Status', 'Verified', 'Actions']);
+        items.forEach(function (m) {
+          const active = m.status === 'active';
+          const who = m.name || m.email;
+          const ed = admBtn('Edit', '', function () { openMemberForm(slot, m, ed, refresh); });
+          ed.setAttribute('aria-label', 'Edit ' + who);
+          const st = admBtn(active ? 'Block' : 'Unblock', '', function () {
+            openConfirmDialog(active ? 'Block ' + who + '? They are logged out right away.' : 'Unblock ' + who + '?', active ? 'Block' : 'Unblock', function () {
+              admAct(acts, 'adminSetStatus', [m.memberId, active ? 'blocked' : 'active'], active ? 'Member blocked.' : 'Member unblocked.', refresh);
             });
-          };
-          rBtns.appendChild(ed); rBtns.appendChild(sb);
-          actTd.appendChild(rBtns); tr.appendChild(actTd);
-          tbody.appendChild(tr);
+          });
+          st.setAttribute('aria-label', (active ? 'Block ' : 'Unblock ') + who);
+          const acts = admRow([ed, st]);
+          admTr(t.tbody, [
+            ['a-wrap', m.name], ['a-wrap', m.email], ['num', m.mt5Id],
+            ['', active ? admBadge('Active', 'quiet') : admBadge('Blocked', 'solid', 'lock')],
+            ['', m.verified ? admBadge('Verified', '', 'check') : admBadge('Not verified', 'quiet')],
+            ['', acts]
+          ]);
         });
-        tbl.appendChild(tbody); tw.appendChild(tbl);
-        main.appendChild(tw);
-      }
-
-      const pag = mk('div', 'actions-row');
-      const prev = mk('button', 'btn', 'Previous'); prev.type = 'button'; prev.disabled = d.page <= 1;
-      prev.onclick = function () { loadAdminMembers(main, query, statusFilter, d.page - 1); };
-      const next = mk('button', 'btn', 'Next'); next.type = 'button'; next.disabled = d.page >= d.totalPages;
-      next.onclick = function () { loadAdminMembers(main, query, statusFilter, d.page + 1); };
-      pag.appendChild(prev); pag.appendChild(mk('span', 'field-hint num', 'Page ' + d.page + ' / ' + d.totalPages)); pag.appendChild(next);
-      main.appendChild(pag);
-    }, function (err) { renderErrorRetry(main, err.message, function () { loadAdminMembers(main, query, statusFilter, page); }); });
+        box.appendChild(t.wrap);
+        if (d.totalPages > 1) {
+          const prev = admBtn('Previous', '', function () { page = d.page - 1; refresh(); });
+          const next = admBtn('Next', '', function () { page = d.page + 1; refresh(); });
+          prev.disabled = d.page <= 1;
+          next.disabled = d.page >= d.totalPages;
+          box.appendChild(admRow([prev, mk('span', 'field-hint num', 'Page ' + d.page + ' of ' + d.totalPages), next], 'a-pager'));
+        }
+      });
+    }
+    refresh();
   }
 
-  function addField(parent, id, labelText, val, placeholder) {
-    const wrap = mk('div', 'field');
-    const lbl = mk('label', '', labelText); lbl.setAttribute('for', id);
-    const inp = mk('input'); inp.id = id; inp.value = val || ''; if (placeholder) inp.placeholder = placeholder;
-    wrap.appendChild(lbl); wrap.appendChild(inp); parent.appendChild(wrap);
-    return inp;
-  }
-
-  function openMemberForm(main, m) {
-    const box = mk('section', 'section-block chart-wrap');
-    box.appendChild(mk('h2', 'section-title', m ? 'Edit member' : 'Add member'));
-    const fE = addField(box, 'mf-email', 'Email address', m ? m.email : '');
-    const fM = addField(box, 'mf-mt5', 'MT5 ID (5 to 12 digits)', m ? m.mt5Id : '');
-    const fN = addField(box, 'mf-name', 'Full name', m ? m.name : '');
-    const fT = addField(box, 'mf-tg', 'Telegram username', m ? m.telegramUsername : '');
-    const chkWrap = mk('div', 'field');
-    const chk = document.createElement('input'); chk.id = 'mf-ver'; chk.type = 'checkbox'; chk.checked = m ? m.verified : false;
-    const lbl = mk('label'); lbl.setAttribute('for', 'mf-ver'); lbl.appendChild(chk); lbl.appendChild(document.createTextNode(' Verified'));
-    chkWrap.appendChild(lbl); box.appendChild(chkWrap);
-    const errEl = mk('div', 'field-error'); box.appendChild(errEl);
-    const row = mk('div', 'actions-row');
-    const save = mk('button', 'btn btn-primary', 'Save member'); save.type = 'button';
-    const cancel = mk('button', 'btn', 'Cancel'); cancel.type = 'button';
-    cancel.onclick = function () { box.remove(); };
-    save.onclick = function () {
+  function openMemberForm(slot, m, trigger, onSaved) {
+    const f = admForm(slot, m ? 'Edit member' : 'Add member', trigger);
+    const v = m || {};
+    const grid = mk('div', 'form-grid');
+    f.node.appendChild(grid);
+    const fE = addField(grid, 'mf-email', 'Email address', v.email); fE.type = 'email';
+    const fM = addField(grid, 'mf-mt5', 'MT5 ID', v.mt5Id); fM.inputMode = 'numeric'; fM.maxLength = 12;
+    admHint(fM, '5 to 12 digits');
+    const fN = addField(grid, 'mf-name', 'Full name', v.name);
+    const fT = addField(grid, 'mf-tg', 'Telegram username', v.telegramUsername);
+    const chk = admCheck(f.node, 'mf-ver', 'Verified: can open the dashboard', v.verified);
+    const errEl = admError();
+    f.node.appendChild(errEl);
+    const save = admBtn('Save member', 'btn-primary');
+    save.type = 'submit';
+    f.node.appendChild(admRow([save, admBtn('Cancel', '', f.close)]));
+    f.node.onsubmit = function (e) {
+      e.preventDefault();
+      if (save.disabled) return;
       errEl.textContent = '';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fE.value.trim())) { errEl.textContent = STRINGS.invalidEmail; fE.focus(); return; }
+      if (!/^\d{5,12}$/.test(fM.value.trim())) { errEl.textContent = STRINGS.invalidMt5; fM.focus(); return; }
       setBusy(save, true, 'Saving...', 'Save member');
       callApi('adminSaveMember', [App.token, {
-        memberId: m ? m.memberId : '', email: fE.value, mt5Id: fM.value, name: fN.value,
+        memberId: v.memberId || '', email: fE.value, mt5Id: fM.value, name: fN.value,
         telegramUsername: fT.value, verified: chk.checked
       }], function () {
-        showToast('Member saved.'); loadAdminMembers(main, '', 'all', 1);
+        showToast('Member saved.');
+        f.close();
+        onSaved();
       }, function (err) { setBusy(save, false, 'Saving...', 'Save member'); errEl.textContent = err.message; });
     };
-    row.appendChild(save); row.appendChild(cancel); box.appendChild(row);
-    main.prepend(box);
+    f.open();
+  }
+
+  // ---- CSV uploads: choose a file, preview, apply ----
+
+  // Long lists arrive capped at 100, so `total` says how many there really are.
+  function admBlock(iconName, title, lines, total) {
+    const sec = mk('section', 'well a-block');
+    const h = mk('h3');
+    h.appendChild(icon(iconName));
+    h.appendChild(mk('span', '', title));
+    sec.appendChild(h);
+    const ul = mk('ul', 'num');
+    ul.tabIndex = 0;
+    ul.setAttribute('aria-label', title);
+    lines.forEach(function (l) { ul.appendChild(mk('li', '', l)); });
+    if (total > lines.length) ul.appendChild(mk('li', '', 'and ' + (total - lines.length) + ' more'));
+    sec.appendChild(ul);
+    return sec;
+  }
+
+  // o.render(out, d, column) draws the preview and returns { blocked: reason or '', confirms: [[title, button], ...] }
+  function admUploadFlow(main, o, doneMsg) {
+    const fileHint = 'Excel files: save as CSV first.';
+    admHead(main, o.title, o.template && [admBtn('Download template', '', function () { admDownload(o.template[0], o.template[1]); })]);
+    main.appendChild(mk('p', 'a-lead', o.lead));
+    if (doneMsg) {
+      const n = admNotice('check', doneMsg);
+      n.tabIndex = -1;
+      main.appendChild(n);
+      n.focus();
+    }
+
+    const form = mk('form', 'card a-form');
+    form.noValidate = true;
+    const fileInp = addField(form, 'adm-file', 'CSV file');
+    fileInp.type = 'file';
+    fileInp.accept = '.csv,text/csv';
+    const status = admHint(fileInp, fileHint);
+    status.setAttribute('role', 'status');
+    const colInp = o.column ? addField(form, 'adm-col', 'MT5 ID column name (optional)', '', 'mt5_id') : null;
+    const errEl = admError();
+    form.appendChild(errEl);
+    const prevBtn = admBtn('Preview', 'btn-primary');
+    prevBtn.type = 'submit';
+    prevBtn.disabled = true;
+    form.appendChild(admRow([prevBtn]));
+    const out = mk('section', 'section-block');
+    out.setAttribute('aria-label', 'Preview');
+    main.appendChild(form); main.appendChild(out);
+
+    let csv = '', fileSeq = 0, prevSeq = 0;
+    function clearPreview() {
+      prevSeq += 1;
+      out.textContent = '';
+      errEl.textContent = '';
+      setBusy(prevBtn, false, '', 'Preview');
+      prevBtn.disabled = !csv;
+    }
+    function clearFile() {
+      fileSeq += 1;
+      csv = '';
+      status.textContent = fileHint;
+      clearPreview();
+    }
+    // Emptying the input first lets a corrected file with the same name be chosen again.
+    fileInp.onclick = function () { fileInp.value = ''; clearFile(); };
+    fileInp.onchange = function () {
+      clearFile();
+      const f = fileInp.files[0];
+      if (!f) return;
+      if (/\.xls\w*$/i.test(f.name)) { errEl.textContent = 'This is an Excel file. Save it as CSV and choose that file.'; return; }
+      const my = fileSeq;
+      status.textContent = 'Reading file...';
+      const r = new FileReader();
+      r.onload = function () {
+        if (my !== fileSeq) return;
+        csv = String(r.result || '').trim() ? String(r.result) : '';
+        status.textContent = csv ? 'File ready. Preview it before anything changes.' : '';
+        errEl.textContent = csv ? '' : 'This file is empty. Choose another one.';
+        prevBtn.disabled = !csv;
+      };
+      r.onerror = function () {
+        if (my !== fileSeq) return;
+        status.textContent = '';
+        errEl.textContent = 'Could not read this file. Choose it again.';
+      };
+      r.readAsText(f);
+    };
+    if (colInp) colInp.oninput = clearPreview;
+
+    form.onsubmit = function (e) {
+      e.preventDefault();
+      if (!csv || prevBtn.disabled) return;
+      clearPreview();
+      const my = prevSeq;
+      const column = colInp ? colInp.value.trim() : '';
+      setBusy(prevBtn, true, 'Checking...', 'Preview');
+      callApi(o.previewFn, [App.token, csv].concat(colInp ? [column] : []), function (d) {
+        if (my !== prevSeq) return;
+        setBusy(prevBtn, false, 'Checking...', 'Preview');
+        const h = mk('h2', 'section-title', 'Preview');
+        h.tabIndex = -1;
+        out.appendChild(h);
+        const plan = o.render(out, d, column);
+        const applyErr = admError();
+        const applyBtn = admBtn(o.applyLabel, 'btn-primary', function () { step(0); });
+        const again = admBtn('Start over', '', function () { admUploadFlow(main, o); });
+        applyBtn.disabled = Boolean(plan.blocked);
+        if (plan.blocked) out.appendChild(admNotice('alert', plan.blocked));
+        out.appendChild(applyErr);
+        out.appendChild(admRow([applyBtn, again]));
+        h.focus();
+
+        function step(i) {
+          if (plan.confirms[i]) {
+            openConfirmDialog(plan.confirms[i][0], plan.confirms[i][1], function () { step(i + 1); });
+            return;
+          }
+          applyErr.textContent = '';
+          form.inert = true;
+          again.disabled = true;
+          setBusy(applyBtn, true, 'Applying...', o.applyLabel);
+          callApi(o.applyFn, [App.token, d.previewId].concat(plan.applyArgs || []), function (res) {
+            const msg = o.done(res);
+            showToast(msg);
+            admUploadFlow(main, o, msg);
+          }, function (err) {
+            form.inert = false;
+            again.disabled = false;
+            setBusy(applyBtn, false, 'Applying...', o.applyLabel);
+            applyErr.textContent = err.message;
+          });
+        }
+      }, function (err) {
+        if (my !== prevSeq) return;
+        setBusy(prevBtn, false, 'Checking...', 'Preview');
+        errEl.textContent = err.message;
+      });
+    };
   }
 
   function loadAdminImport(main) {
-    main.textContent = '';
-    main.appendChild(mk('h1', 'view-title', 'Import members'));
-    const dl = mk('button', 'btn', 'Download template'); dl.type = 'button';
-    dl.onclick = function () {
-      const b = new Blob(['email,mt5_id,name,telegram_username,status\ntrader@example.com,1234567,Test Name,trader_tg,active\n'], { type: 'text/csv' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'members-template.csv'; a.click();
-    };
-    const fWrap = mk('div', 'field');
-    const fLbl = mk('label', '', 'CSV file'); fLbl.setAttribute('for', 'imp-file');
-    const fileInp = mk('input'); fileInp.id = 'imp-file'; fileInp.type = 'file'; fileInp.accept = '.csv,text/csv';
-    fWrap.appendChild(fLbl); fWrap.appendChild(fileInp);
-    const prevBtn = mk('button', 'btn btn-primary', 'Preview changes'); prevBtn.type = 'button';
-    const out = mk('div', 'section-block');
-    let csvText = '';
-    fileInp.onchange = function () {
-      const f = fileInp.files[0]; if (!f) return;
-      const r = new FileReader(); r.onload = function () { csvText = r.result; }; r.readAsText(f);
-    };
-    prevBtn.onclick = function () {
-      setBusy(prevBtn, true, 'Checking...', 'Preview changes');
-      callApi('adminPreviewImport', [App.token, csvText], function (d) {
-        setBusy(prevBtn, false, 'Checking...', 'Preview changes');
-        out.textContent = '';
-        const strip = mk('div', 'desk-strip');
-        [['Added', d.addedCount ?? d.added.length], ['Changed', d.changedCount ?? d.changed.length], ['Unchanged', d.unchangedCount], ['Errors', d.errorCount ?? d.errors.length]].forEach(function (p) {
-          const m = mk('div', 'desk-metric'); m.appendChild(mk('span', 'desk-metric-label', p[0])); m.appendChild(mk('span', 'desk-metric-val num', String(p[1]))); strip.appendChild(m);
-        });
-        out.appendChild(strip);
-        d.errors.forEach(function (e) { out.appendChild(mk('div', 'field-error', e)); });
-        const appBtn = mk('button', 'btn btn-primary', 'Apply changes'); appBtn.type = 'button';
-        appBtn.disabled = (d.errorCount ?? d.errors.length) > 0;
-        appBtn.onclick = function () {
-          setBusy(appBtn, true, 'Applying...', 'Apply changes');
-          callApi('adminApplyImport', [App.token, d.previewId], function (res) {
-            showToast('Imported ' + res.added + ' added, ' + res.changed + ' updated.');
-            loadAdminImport(main);
-          }, function (err) { setBusy(appBtn, false, 'Applying...', 'Apply changes'); showToast(err.message, true); });
+    admUploadFlow(main, {
+      title: 'Import members',
+      lead: 'Add or update members from a CSV with email and mt5_id columns. Members are matched by email. Blank cells and columns you leave out keep their current values.',
+      template: ['members-template.csv', 'email,mt5_id,name,telegram_username,status\ntrader@example.com,1234567,Test Name,trader_tg,active\n'],
+      previewFn: 'adminPreviewImport', applyFn: 'adminApplyImport', applyLabel: 'Apply import',
+      render: function (out, d) {
+        const added = d.added || [], changed = d.changed || [], errors = d.errors || [];
+        const nAdd = d.addedCount ?? added.length, nChg = d.changedCount ?? changed.length, nErr = d.errorCount ?? errors.length;
+        out.appendChild(admMetrics([['New', nAdd], ['Changed', nChg], ['Unchanged', d.unchangedCount], ['Rows with errors', nErr]]));
+        if (nErr) out.appendChild(admBlock('alert', 'Rows with errors', errors, nErr));
+        const rows = added.map(function (m) { return ['New', m]; }).concat(changed.map(function (m) { return ['Changed', m]; }));
+        if (rows.length) {
+          const t = admTable('Members in this file', ['Change', 'Email', 'MT5 ID', 'Name', 'Status']);
+          rows.forEach(function (r) {
+            admTr(t.tbody, [['', r[0]], ['a-wrap', r[1].email], ['num', r[1].mt5Id], ['a-wrap', r[1].name], ['', admSentence(r[1].status)]]);
+          });
+          t.wrap.classList.add('a-block');
+          out.appendChild(t.wrap);
+          if (nAdd + nChg > rows.length) out.appendChild(mk('p', 'a-count num', 'Showing ' + rows.length + ' of ' + (nAdd + nChg) + ' rows.'));
+        }
+        return {
+          blocked: nErr ? 'Nothing can be applied until these rows are fixed. Correct the CSV and choose it again.' : (nAdd + nChg ? '' : 'Everyone in this file is already up to date.'),
+          confirms: []
         };
-        const rst = mk('button', 'btn', 'Start over'); rst.type = 'button'; rst.onclick = function () { loadAdminImport(main); };
-        const row = mk('div', 'actions-row'); row.appendChild(appBtn); row.appendChild(rst); out.appendChild(row);
-      }, function (err) { setBusy(prevBtn, false, 'Checking...', 'Preview changes'); out.textContent = ''; out.appendChild(mk('p', 'field-error', err.message)); });
-    };
-    main.appendChild(fWrap);
-    const row = mk('div', 'actions-row'); row.appendChild(dl); row.appendChild(prevBtn);
-    main.appendChild(row); main.appendChild(out);
+      },
+      done: function (r) { return 'Import applied: ' + (r.added || 0) + ' added, ' + (r.changed || 0) + ' updated.'; }
+    });
   }
 
   function loadAdminLots(main) {
-    main.textContent = '';
-    main.appendChild(mk('h1', 'view-title', 'Lots upload'));
-    main.appendChild(mk('p', 'field-hint', 'Upload lots traded per MT5 ID per day (save Excel files as CSV). Each row is that day\'s total for the account; uploading the same day again replaces it.'));
-    const dl = mk('button', 'btn', 'Download template'); dl.type = 'button';
-    dl.onclick = function () {
-      const b = new Blob(['mt5_id,date,lots\n1234567,2026-12-14,2.50\n'], { type: 'text/csv' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'lots-template.csv'; a.click();
-    };
-    const fWrap = mk('div', 'field');
-    const fLbl = mk('label', '', 'Lots CSV file'); fLbl.setAttribute('for', 'lots-file');
-    const fileInp = mk('input'); fileInp.id = 'lots-file'; fileInp.type = 'file'; fileInp.accept = '.csv,text/csv';
-    fWrap.appendChild(fLbl); fWrap.appendChild(fileInp);
-    const prevBtn = mk('button', 'btn btn-primary', 'Preview lots'); prevBtn.type = 'button';
-    const out = mk('div', 'section-block');
-    let csvText = '';
-    fileInp.onchange = function () {
-      const f = fileInp.files[0]; if (!f) return;
-      const r = new FileReader(); r.onload = function () { csvText = r.result; }; r.readAsText(f);
-    };
-    prevBtn.onclick = function () {
-      setBusy(prevBtn, true, 'Checking...', 'Preview lots');
-      callApi('adminPreviewLots', [App.token, csvText], function (d) {
-        setBusy(prevBtn, false, 'Checking...', 'Preview lots');
-        out.textContent = '';
-        const strip = mk('div', 'desk-strip');
-        [['Day rows', d.rowCount], ['Accounts', d.accountCount], ['Total lots', d.totalLots], ['Not a member', d.unknownCount], ['Errors', d.errorCount]].forEach(function (p) {
-          const m = mk('div', 'desk-metric'); m.appendChild(mk('span', 'desk-metric-label', p[0])); m.appendChild(mk('span', 'desk-metric-val num', String(p[1]))); strip.appendChild(m);
-        });
-        out.appendChild(strip);
-        if (d.errors.length) out.appendChild(mk('p', 'field-error', d.errors.slice(0, 10).join(' | ')));
-        if (d.unknownIds.length) out.appendChild(mk('p', 'field-hint', 'Saved, but not linked to any member yet: ' + d.unknownIds.slice(0, 20).join(', ')));
-        const tw = mk('div', 'table-scroll');
-        const tbl = mk('table', 'data-table');
-        const hr = mk('tr'); ['MT5 ID', 'Member', 'Lots in file'].forEach(function (h) { hr.appendChild(mk('th', '', h)); });
-        const thead = mk('thead'); thead.appendChild(hr); tbl.appendChild(thead);
-        const tbody = mk('tbody');
-        d.accounts.forEach(function (a) {
-          const tr = mk('tr');
-          tr.appendChild(mk('td', 'num', a.mt5Id)); tr.appendChild(mk('td', '', a.name || 'Not a member')); tr.appendChild(mk('td', 'num', String(a.lots)));
-          tbody.appendChild(tr);
-        });
-        tbl.appendChild(tbody); tw.appendChild(tbl); out.appendChild(tw);
-        const applyBtn = mk('button', 'btn btn-primary', 'Apply lots'); applyBtn.type = 'button';
-        applyBtn.onclick = function () {
-          setBusy(applyBtn, true, 'Applying...', 'Apply lots');
-          callApi('adminApplyLots', [App.token, d.previewId], function (res) {
-            showToast('Lots applied: ' + res.added + ' new days, ' + res.updated + ' updated.');
-            loadAdminLots(main);
-          }, function (err) { setBusy(applyBtn, false, 'Applying...', 'Apply lots'); showToast(err.message, true); });
+    admUploadFlow(main, {
+      title: 'Lots upload',
+      lead: 'Upload lots per MT5 ID per day. Rows for the same account and day are added up, and uploading a day again replaces its total.',
+      template: ['lots-template.csv', 'mt5_id,date,lots\n1234567,2026-12-14,2.50\n'],
+      previewFn: 'adminPreviewLots', applyFn: 'adminApplyLots', applyLabel: 'Apply lots',
+      render: function (out, d) {
+        const errors = d.errors || [], unknown = d.unknownIds || [], accounts = d.accounts || [];
+        const nErr = d.errorCount ?? errors.length, nUnk = d.unknownCount ?? unknown.length;
+        out.appendChild(admMetrics([['Daily totals', d.rowCount], ['Accounts', d.accountCount], ['Total lots', d.totalLots], ['Unknown IDs', nUnk], ['Rows with errors', nErr]]));
+        if (nErr) {
+          out.appendChild(admNotice('alert', admPlural(nErr, 'row has', 'rows have') + ' errors. Only valid rows are applied. If one row for an account and day has a bad lots value, that whole day is skipped so its total is never partial.'));
+          out.appendChild(admBlock('alert', 'Rows with errors', errors, nErr));
+        }
+        if (nUnk) out.appendChild(admBlock('members', 'Unknown IDs: saved, but not linked to a member yet', unknown, nUnk));
+        if (accounts.length) {
+          const t = admTable('Lots per account in this file', ['MT5 ID', 'Member', 'Lots in file']);
+          accounts.forEach(function (a) { admTr(t.tbody, [['num', a.mt5Id], ['a-wrap', a.name || 'Not a member'], ['num', a.lots]]); });
+          t.wrap.classList.add('a-block');
+          out.appendChild(t.wrap);
+          if (d.accountCount > accounts.length) out.appendChild(mk('p', 'a-count num', 'Showing ' + accounts.length + ' of ' + d.accountCount + ' accounts.'));
+        }
+        return {
+          confirms: nErr ? [['Apply only the valid rows? ' + admPlural(nErr, 'row') + ' with errors will be skipped.', 'Apply valid rows']] : []
         };
-        const rst = mk('button', 'btn', 'Start over'); rst.type = 'button'; rst.onclick = function () { loadAdminLots(main); };
-        const row = mk('div', 'actions-row'); row.appendChild(applyBtn); row.appendChild(rst); out.appendChild(row);
-      }, function (err) { setBusy(prevBtn, false, 'Checking...', 'Preview lots'); out.textContent = ''; out.appendChild(mk('p', 'field-error', err.message)); });
-    };
-    main.appendChild(fWrap);
-    const row = mk('div', 'actions-row'); row.appendChild(dl); row.appendChild(prevBtn);
-    main.appendChild(row); main.appendChild(out);
+      },
+      done: function (r) { return 'Lots applied: ' + (r.added || 0) + ' new daily totals, ' + (r.updated || 0) + ' updated.'; }
+    });
   }
 
   function loadAdminVerify(main) {
-    main.textContent = '';
-    main.appendChild(mk('h1', 'view-title', 'Daily verification'));
-    main.appendChild(mk('p', 'field-hint', "Upload today's verified MT5 IDs CSV (save Excel files as CSV)."));
-    const fWrap = mk('div', 'field');
-    const fLbl = mk('label', '', 'Verification CSV file'); fLbl.setAttribute('for', 'ver-file');
-    const fileInp = mk('input'); fileInp.id = 'ver-file'; fileInp.type = 'file'; fileInp.accept = '.csv,text/csv';
-    fWrap.appendChild(fLbl); fWrap.appendChild(fileInp);
-    const colInp = addField(main, 'ver-col', 'MT5 ID column name (optional)', '', 'mt5_id');
-    const prevBtn = mk('button', 'btn btn-primary', 'Preview changes'); prevBtn.type = 'button';
-    const out = mk('div', 'section-block');
-    let csvText = '';
-    fileInp.onchange = function () {
-      const f = fileInp.files[0]; if (!f) return;
-      const r = new FileReader(); r.onload = function () { csvText = r.result; }; r.readAsText(f);
-    };
-    prevBtn.onclick = function () {
-      setBusy(prevBtn, true, 'Checking...', 'Preview changes');
-      callApi('adminPreviewVerification', [App.token, csvText, colInp.value], function (d) {
-        setBusy(prevBtn, false, 'Checking...', 'Preview changes');
-        out.textContent = '';
-        const strip = mk('div', 'desk-strip');
-        [['Valid IDs', d.rowCount], ['Newly verified', d.newlyVerifiedCount ?? d.newlyVerified.length], ['Will lose access', d.willLoseAccessCount ?? d.willLoseAccess.length], ['Unknown IDs', d.unknownCount ?? d.unknownIds.length]].forEach(function (p) {
-          const m = mk('div', 'desk-metric'); m.appendChild(mk('span', 'desk-metric-label', p[0])); m.appendChild(mk('span', 'desk-metric-val num', String(p[1]))); strip.appendChild(m);
-        });
-        out.appendChild(strip);
-        if (d.willLoseAccess.length) {
-          out.appendChild(mk('p', 'field-error', 'Will lose access: ' + d.willLoseAccess.map(function (x) { return x.name + ' (' + x.mt5Id + ')'; }).join(', ')));
+    const person = function (x) { return admShow(x.name) + ' (MT5 ' + admShow(x.mt5Id) + ')'; };
+    admUploadFlow(main, {
+      title: 'Daily verification',
+      lead: "Upload today's complete list of verified MT5 IDs. Members in the file get access; verified members missing from it lose access.",
+      column: true,
+      previewFn: 'adminPreviewVerification', applyFn: 'adminApplyVerification', applyLabel: 'Apply verification',
+      render: function (out, d, column) {
+        const errors = d.errors || [], unknown = d.unknownIds || [], add = d.newlyVerified || [], lose = d.willLoseAccess || [];
+        const nAdd = d.newlyVerifiedCount ?? add.length, nLose = d.willLoseAccessCount ?? lose.length, nUnk = d.unknownCount ?? unknown.length;
+        const nErr = d.errorCount ?? errors.length;
+        out.appendChild(admMetrics([
+          ['Valid IDs', d.rowCount], ['Will gain access', nAdd], ['Will lose access', nLose], ['Unknown IDs', nUnk],
+          ['Rows with errors', d.errorCount === undefined && nErr >= 100 ? '100+' : nErr]
+        ]));
+        if (column && d.headers && d.headers.indexOf(column) === -1) {
+          out.appendChild(admNotice('alert', 'No column is called "' + column + '", so another column was read. Check the counts before applying.'));
         }
-        const applyBtn = mk('button', 'btn btn-primary', 'Apply verification'); applyBtn.type = 'button';
-        applyBtn.onclick = function () {
-          const runApply = function (confirmed2) {
-            setBusy(applyBtn, true, 'Applying...', 'Apply verification');
-            callApi('adminApplyVerification', [App.token, d.previewId, confirmed2], function (res) {
-              showToast('Verification applied: ' + res.newlyVerified + ' verified, ' + res.removed + ' removed.');
-              loadAdminVerify(main);
-            }, function (err) { setBusy(applyBtn, false, 'Applying...', 'Apply verification'); showToast(err.message, true); });
-          };
-          if (d.requiresSecondConfirm) {
-            openConfirmDialog('More than 30% of verified members will lose access. Confirm apply?', 'Confirm apply', function () { runApply(true); });
-          } else {
-            runApply(false);
-          }
-        };
-        const rst = mk('button', 'btn', 'Start over'); rst.type = 'button'; rst.onclick = function () { loadAdminVerify(main); };
-        const row = mk('div', 'actions-row'); row.appendChild(applyBtn); row.appendChild(rst); out.appendChild(row);
-      }, function (err) { setBusy(prevBtn, false, 'Checking...', 'Preview changes'); out.textContent = ''; out.appendChild(mk('p', 'field-error', err.message)); });
-    };
-    main.appendChild(fWrap);
-    main.appendChild(prevBtn); main.appendChild(out);
+        if (nLose) out.appendChild(admBlock('lock', 'Will lose access', lose.map(person), nLose));
+        if (nErr) out.appendChild(admBlock('alert', 'Rows with errors: skipped, so a member on these rows may lose access', errors, nErr));
+        if (nAdd) out.appendChild(admBlock('check', 'Will gain access', add.map(person), nAdd));
+        if (nUnk) out.appendChild(admBlock('members', 'Unknown IDs: not in Members, ignored', unknown, nUnk));
+        if (!nLose && !nAdd) out.appendChild(mk('p', 'a-count', "Nobody gains or loses access. Applying still records today's check."));
+        const confirms = [];
+        if (nLose) confirms.push(['Remove dashboard access for ' + admPlural(nLose, 'member') + '?', 'Remove access']);
+        if (d.requiresSecondConfirm) confirms.push(['This is more than 30% of verified members. Is the file complete?', 'Yes, apply it']);
+        return { confirms: confirms, applyArgs: [d.requiresSecondConfirm === true] };
+      },
+      done: function (r) { return 'Verification applied: ' + (r.newlyVerified || 0) + ' gained access, ' + (r.removed || 0) + ' lost access.'; }
+    });
   }
 
-  function loadAdminContent(main, kind) {
-    callApi('adminListContent', [App.token, kind], function (d) {
-      main.textContent = '';
-      const head = mk('div', 'view-head');
-      head.appendChild(mk('h1', 'view-title', 'Content'));
-      const newB = mk('button', 'btn btn-primary', 'New ' + kind); newB.type = 'button';
-      newB.onclick = function () { openContentForm(main, kind, null); };
-      head.appendChild(newB); main.appendChild(head);
+  // ---- Content ----
 
-      const tabs = mk('div', 'actions-row');
-      [['announcement', 'Announcements'], ['bonus', 'Bonuses'], ['lesson', 'Lessons'], ['session', 'Live sessions']].forEach(function (pair) {
-        const b = mk('button', pair[0] === kind ? 'btn btn-primary' : 'btn', pair[1]);
-        b.type = 'button'; b.onclick = function () { loadAdminContent(main, pair[0]); };
-        tabs.appendChild(b);
-      });
-      main.appendChild(tabs);
+  const ADM_KINDS = {
+    announcement: ['Announcements', 'announcement'],
+    bonus: ['Bonuses', 'bonus']
+  };
 
-      const list = mk('div', 'list-stack section-block');
-      if (!d.items.length) list.appendChild(mk('p', 'field-hint', 'No ' + kind + 's yet.'));
-      d.items.forEach(function (c) {
-        const row = mk('div', 'list-row');
-        const info = mk('div');
-        info.appendChild(mk('strong', '', c.title));
-        const meta = mk('div', 'meta-line');
-        meta.appendChild(mk('span', '', c.published ? 'Published' : 'Draft'));
-        if (c.pinned) meta.appendChild(mk('span', 'badge', 'Pinned'));
-        info.appendChild(meta);
-        row.appendChild(info);
-        const btns = mk('div', 'actions-row');
-        const ed = mk('button', 'btn', 'Edit'); ed.type = 'button'; ed.onclick = function () { openContentForm(main, kind, c); };
-        const pb = mk('button', 'btn', c.published ? 'Unpublish' : 'Publish'); pb.type = 'button';
-        pb.onclick = function () {
-          callApi('adminPublish', [App.token, c.id, !c.published], function () {
-            showToast(c.published ? 'Unpublished.' : 'Published.'); loadAdminContent(main, kind);
-          }, function (err) { showToast(err.message, true); });
-        };
-        const del = mk('button', 'btn', 'Delete'); del.type = 'button';
-        del.onclick = function () {
-          openConfirmDialog('Delete "' + c.title + '"?', 'Delete', function () {
-            callApi('adminDeleteContent', [App.token, c.id], function () {
-              showToast('Deleted.'); loadAdminContent(main, kind);
-            }, function (err) { showToast(err.message, true); });
-          });
-        };
-        btns.appendChild(ed); btns.appendChild(pb); btns.appendChild(del);
-        row.appendChild(btns); list.appendChild(row);
+  function loadAdminContent(main) {
+    let kind = 'announcement';
+    const newB = admBtn('New announcement', 'btn-primary', function () { openContentForm(slot, kind, null, newB, refresh); });
+    admHead(main, 'Content', [newB]);
+    const bar = mk('div', 'filter-bar');
+    bar.appendChild(segmented('Content type', Object.keys(ADM_KINDS).map(function (k) { return [k, ADM_KINDS[k][0]]; }), kind, function (v) {
+      kind = v;
+      newB.textContent = 'New ' + ADM_KINDS[v][1];
+      slot.replaceChildren();
+      refresh();
+    }));
+    main.appendChild(bar);
+    const slot = mk('div');
+    main.appendChild(slot);
+    const load = admResults(main);
+
+    function refresh() {
+      const k = kind;
+      load('adminListContent', [k], function (box, d) {
+        const items = d.items || [];
+        if (!items.length) {
+          box.appendChild(admEmpty('No ' + ADM_KINDS[k][0].toLowerCase() + ' yet. Create the first one with New ' + ADM_KINDS[k][1] + '.'));
+          return;
+        }
+        const list = mk('div', 'list-stack');
+        items.forEach(function (c) { list.appendChild(admContentRow(slot, k, c, refresh)); });
+        box.appendChild(list);
       });
-      main.appendChild(list);
-    }, function (err) { renderErrorRetry(main, err.message, function () { loadAdminContent(main, kind); }); });
+    }
+    refresh();
   }
 
-  function openContentForm(main, kind, item) {
-    const box = mk('section', 'section-block chart-wrap');
-    box.appendChild(mk('h2', 'section-title', (item ? 'Edit ' : 'New ') + kind));
-    const fT = addField(box, 'cf-title', 'Title', item ? item.title : '');
+  function admThumb(url) {
+    const img = mk('img', 'a-thumb');
+    img.alt = '';
+    img.onerror = function () { img.classList.add('hidden'); };
+    img.src = url;
+    return img;
+  }
+
+  function admContentRow(slot, kind, c, refresh) {
+    const row = mk('article', 'list-row');
+    const item = mk('div', 'a-item');
+    if (/^https:/.test(c.imageUrl || '')) item.appendChild(admThumb(c.imageUrl));
+    const info = mk('div');
+    info.appendChild(mk('strong', '', admShow(c.title)));
+    const meta = mk('div', 'meta-line');
+    meta.appendChild(c.published ? admBadge('Published', '', 'check') : admBadge('Draft', 'quiet'));
+    if (c.pinned) meta.appendChild(admBadge('Pinned', 'quiet'));
+    if (c.createdAt) meta.appendChild(mk('span', 'num', 'Created ' + admDate(String(c.createdAt).slice(0, 10))));
+    info.appendChild(meta);
+    if (c.body) info.appendChild(mk('p', 'a-clip', c.body));
+    item.appendChild(info);
+    row.appendChild(item);
+
+    const ed = admBtn('Edit', '', function () { openContentForm(slot, kind, c, ed, refresh); });
+    const pub = admBtn(c.published ? 'Unpublish' : 'Publish', '', function () {
+      admAct(acts, 'adminPublish', [c.id, !c.published], c.published ? 'Unpublished.' : 'Published.', refresh);
+    });
+    const del = admBtn('Delete', 'btn-link', function () {
+      openConfirmDialog('Delete "' + admShow(c.title) + '"? This cannot be undone.', 'Delete', function () {
+        admAct(acts, 'adminDeleteContent', [c.id], 'Deleted.', refresh);
+      });
+    });
+    [ed, pub, del].forEach(function (b) { b.setAttribute('aria-label', b.textContent + ' ' + admShow(c.title)); });
+    const acts = admRow([ed, pub, del]);
+    row.appendChild(acts);
+    return row;
+  }
+
+  function openContentForm(slot, kind, item, trigger, onSaved) {
+    const v = item || {};
+    const live = v.published === true;
+    const f = admForm(slot, (item ? 'Edit ' : 'New ') + ADM_KINDS[kind][1], trigger);
+    const form = f.node;
+    const fT = addField(form, 'cf-title', 'Title', v.title);
     const bWrap = mk('div', 'field');
-    const bLbl = mk('label', '', 'Body'); bLbl.setAttribute('for', 'cf-body');
-    const fB = mk('textarea'); fB.id = 'cf-body'; fB.value = item ? item.body : '';
-    bWrap.appendChild(bLbl); bWrap.appendChild(fB); box.appendChild(bWrap);
-    const fL = addField(box, 'cf-link', 'HTTPS link (optional)', item ? item.link : '');
-    let fS = { value: '' }, fE = { value: '' }, fC = { value: '' };
-    if (kind === 'session') {
-      fS = addField(box, 'cf-start', 'Starts at (ISO)', item ? item.startsAt : '', '2026-12-14T19:00:00+05:30');
-      fE = addField(box, 'cf-end', 'Ends at (ISO)', item ? item.endsAt : '', '2026-12-14T20:00:00+05:30');
-      fC = addField(box, 'cf-code', 'Attendance code', '');
-      const genB = mk('button', 'btn', 'Generate code'); genB.type = 'button';
-      genB.onclick = function () { fC.value = String(Math.floor(100000 + Math.random() * 900000)); };
-      box.appendChild(genB);
-    }
-    let imageId = item ? item.imageId : '';
-    if (kind === 'announcement' || kind === 'bonus') {
-      const iWrap = mk('div', 'field');
-      const iLbl = mk('label', '', 'Image (JPG, PNG, WebP, max 2 MB)'); iLbl.setAttribute('for', 'cf-img');
-      const imgInp = mk('input'); imgInp.id = 'cf-img'; imgInp.type = 'file'; imgInp.accept = 'image/jpeg,image/png,image/webp';
-      const imgStatus = mk('span', 'field-hint', imageId ? 'Image attached' : 'Optional');
-      imgInp.onchange = function () {
-        const f = imgInp.files[0]; if (!f) return;
-        const r = new FileReader();
-        r.onload = function () {
-          const b64 = String(r.result).split(',')[1];
-          imgStatus.textContent = 'Uploading...';
-          callApi('adminUploadImage', [App.token, b64, f.type], function (res) {
-            imageId = res.fileId; imgStatus.textContent = 'Image uploaded.';
-          }, function (err) { imgStatus.textContent = err.message; });
-        };
-        r.readAsDataURL(f);
+    const bLbl = mk('label', '', 'Body');
+    bLbl.setAttribute('for', 'cf-body');
+    const fB = mk('textarea');
+    fB.id = 'cf-body'; fB.value = v.body || '';
+    bWrap.appendChild(bLbl); bWrap.appendChild(fB); form.appendChild(bWrap);
+    const fL = addField(form, 'cf-link', 'Link (optional)', v.link, 'https://');
+    fL.type = 'url';
+
+    let imageId = v.imageId || '', uploading = false, saving = false;
+    const imgInp = addField(form, 'cf-img', 'Image (JPG, PNG or WebP, up to 2 MB, optional)');
+    imgInp.type = 'file';
+    imgInp.accept = 'image/jpeg,image/png,image/webp';
+    const imgStatus = admHint(imgInp, imageId ? 'Image attached. Choose a file to replace it.' : '');
+    imgStatus.setAttribute('role', 'status');
+    let thumb = null;
+    const showThumb = function (url) {
+      if (thumb) thumb.remove();
+      thumb = admThumb(url);
+      imgInp.parentNode.appendChild(thumb);
+    };
+    if (/^https:/.test(v.imageUrl || '')) showThumb(v.imageUrl);
+    imgInp.onchange = function () {
+      const file = imgInp.files[0];
+      if (!file) return;
+      const fail = function (msg) {
+        uploading = false;
+        imgInp.value = '';
+        imgStatus.textContent = msg + (imageId ? ' The current image is kept.' : '');
+        sync();
       };
-      iWrap.appendChild(iLbl); iWrap.appendChild(imgInp); iWrap.appendChild(imgStatus);
-      box.appendChild(iWrap);
+      if (['image/jpeg', 'image/png', 'image/webp'].indexOf(file.type) === -1) { fail('Not uploaded: use a JPG, PNG or WebP image.'); return; }
+      if (file.size > 2 * 1024 * 1024) { fail('Not uploaded: the image is larger than 2 MB.'); return; }
+      uploading = true;
+      imgStatus.textContent = 'Uploading image...';
+      sync();
+      const r = new FileReader();
+      r.onerror = function () { fail('Could not read this image.'); };
+      r.onload = function () {
+        callApi('adminUploadImage', [App.token, String(r.result).split(',')[1], file.type], function (res) {
+          uploading = false;
+          imageId = res.fileId;
+          imgStatus.textContent = 'Image uploaded. Save to use it.';
+          showThumb(r.result);
+          sync();
+        }, function (err) { fail('Upload failed: ' + err.message); });
+      };
+      r.readAsDataURL(file);
+    };
+    const pin = admCheck(form, 'cf-pin', 'Pin to the top', v.pinned);
+    const errEl = admError();
+    form.appendChild(errEl);
+
+    // Plain buttons on purpose: pressing Enter in a field must not publish.
+    const mainB = admBtn(live ? 'Save changes' : 'Publish', 'btn-primary', function () { submit(true); });
+    const draftB = admBtn(live ? 'Save and unpublish' : 'Save draft', '', function () { submit(false); });
+    form.appendChild(admRow([mainB, draftB, admBtn('Cancel', '', f.close)]));
+
+    function sync() {
+      mainB.disabled = draftB.disabled = uploading || saving;
+      imgInp.disabled = uploading || saving;
     }
-
-    const pWrap = mk('div', 'field');
-    const pinChk = document.createElement('input'); pinChk.id = 'cf-pin'; pinChk.type = 'checkbox'; pinChk.checked = item ? item.pinned : false;
-    const pinLbl = mk('label'); pinLbl.setAttribute('for', 'cf-pin'); pinLbl.appendChild(pinChk); pinLbl.appendChild(document.createTextNode(' Pinned'));
-    pWrap.appendChild(pinLbl); box.appendChild(pWrap);
-
-    const errEl = mk('div', 'field-error'); box.appendChild(errEl);
-    const row = mk('div', 'actions-row');
-    const saveDraft = mk('button', 'btn', 'Save draft'); saveDraft.type = 'button';
-    const pubBtn = mk('button', 'btn btn-primary', 'Publish'); pubBtn.type = 'button';
-    const cancel = mk('button', 'btn', 'Cancel'); cancel.type = 'button'; cancel.onclick = function () { box.remove(); };
     function submit(pub) {
+      errEl.textContent = '';
+      if (!fT.value.trim()) { errEl.textContent = 'Enter a title.'; fT.focus(); return; }
+      const btn = pub ? mainB : draftB, idle = btn.textContent;
+      saving = true;
+      btn.textContent = 'Saving...';
+      sync();
       callApi('adminSaveContent', [App.token, {
-        id: item ? item.id : '', kind: kind, title: fT.value, body: fB.value, link: fL.value,
-        imageId: imageId, startsAt: fS.value, endsAt: fE.value, attendanceCode: fC.value,
-        pinned: pinChk.checked, published: pub
-      }], function () { showToast(pub ? 'Published.' : 'Draft saved.'); loadAdminContent(main, kind); }, function (err) { errEl.textContent = err.message; });
+        id: v.id || '', kind: kind, title: fT.value, body: fB.value, link: fL.value,
+        imageId: imageId, pinned: pin.checked, published: pub
+      }], function () {
+        showToast(pub ? (live ? 'Changes saved.' : 'Published.') : (live ? 'Saved and unpublished.' : 'Draft saved.'));
+        f.close();
+        onSaved();
+      }, function (err) {
+        saving = false;
+        btn.textContent = idle;
+        sync();
+        errEl.textContent = err.message;
+      });
     }
-    saveDraft.onclick = function () { submit(false); };
-    pubBtn.onclick = function () { submit(true); };
-    row.appendChild(saveDraft); row.appendChild(pubBtn); row.appendChild(cancel); box.appendChild(row);
-    main.prepend(box);
+    f.open();
+  }
+
+  // ---- Rules ----
+
+  // First problem that must be fixed before saving, as [row, field, message], or null.
+  // The server would swap a blank title for "Reward" and bad lots for 100, so both are caught here.
+  function admRulesProblem(ms) {
+    const seen = {};
+    for (let i = 0; i < ms.length; i++) {
+      const lots = Math.round(Number(ms[i].points_required) * 100) / 100;
+      if (!String(ms[i].title || '').trim()) return [i, 't', 'Reward ' + (i + 1) + ' needs a name.'];
+      if (!(lots > 0)) return [i, 'p', 'Reward ' + (i + 1) + ' needs a lots target above 0.'];
+      if (ms[i].active === false) continue; // members never see it, so its target cannot clash
+      if (seen[lots]) return [i, 'p', 'Rewards ' + seen[lots] + ' and ' + (i + 1) + ' have the same target, ' + lots + ' lots. Give each reward its own target.'];
+      seen[lots] = i + 1;
+    }
+    return null;
   }
 
   function loadAdminRules(main) {
     callApi('adminGetRules', [App.token], function (d) {
-      main.textContent = '';
-      main.appendChild(mk('h1', 'view-title', 'Rules & milestones'));
-      const msList = d.milestones.slice();
-      const wrap = mk('div', 'table-scroll');
-
-      function renderMs() {
-        wrap.textContent = '';
-        const tbl = mk('table', 'data-table');
-        const thead = mk('thead'); const hr = mk('tr');
-        ['Milestone title', 'Lots required', 'Action'].forEach(function (h) { hr.appendChild(mk('th', '', h)); });
-        thead.appendChild(hr); tbl.appendChild(thead);
-        const tbody = mk('tbody');
-        msList.forEach(function (m, idx) {
-          const tr = mk('tr');
-          const td1 = mk('td');
-          const tInp = mk('input'); tInp.id = 'ms-t-' + idx; tInp.setAttribute('aria-label', 'Milestone title'); tInp.value = m.title; tInp.oninput = function () { m.title = tInp.value; };
-          td1.appendChild(tInp);
-          const td2 = mk('td');
-          const pInp = mk('input'); pInp.id = 'ms-p-' + idx; pInp.setAttribute('aria-label', 'Lots required'); pInp.type = 'number'; pInp.step = '0.01'; pInp.value = m.points_required; pInp.oninput = function () { m.points_required = pInp.value; };
-          td2.appendChild(pInp);
-          const td3 = mk('td');
-          const rm = mk('button', 'btn', 'Remove'); rm.type = 'button';
-          rm.onclick = function () { msList.splice(idx, 1); renderMs(); };
-          td3.appendChild(rm);
-          tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
-          tbody.appendChild(tr);
-        });
-        tbl.appendChild(tbody); wrap.appendChild(tbl);
+      // Saving replaces both lists on the server, so never offer it with a half-loaded one.
+      if (!Array.isArray(d.milestones) || !Array.isArray(d.levels)) {
+        renderErrorRetry(main, 'The rules did not load completely.', function () { loadAdminRules(main); });
+        return;
       }
-      renderMs();
-      main.appendChild(wrap);
+      const ms = d.milestones.slice();
+      admHead(main, 'Rules');
+      main.appendChild(admNotice('audit', "Every reward has a one-month timeline (IST). On the 1st each member's lots restart at 0 and unreached targets start again. A target reached last month can still be claimed until the 7th."));
 
-      const addB = mk('button', 'btn', 'Add milestone'); addB.type = 'button';
-      addB.onclick = function () { msList.push({ id: '', title: 'New reward', points_required: 500, description: '', active: true }); renderMs(); };
-      const saveB = mk('button', 'btn btn-primary', 'Save rules'); saveB.type = 'button';
-      saveB.onclick = function () {
+      const sec = mk('section', 'section-block');
+      sec.appendChild(mk('h2', 'section-title', 'Rewards'));
+      const card = mk('div', 'card');
+      const rows = mk('div');
+      const errEl = admError();
+      const state = mk('span', 'field-hint');
+      state.setAttribute('role', 'status');
+      const addB = admBtn('Add reward', '', function () {
+        ms.push({ id: '', title: '', points_required: '', description: '', active: true });
+        render();
+        dirty();
+        rows.lastChild.querySelector('input').focus();
+      });
+      const saveB = admBtn('Save rules', 'btn-primary', save);
+      const ladder = mk('div', 'well');
+
+      function dirty() {
+        state.textContent = 'Unsaved changes';
+        renderLadder();
+      }
+
+      function renderLadder() {
+        ladder.textContent = '';
+        const steps = ms.filter(function (m) { return m.active !== false && Number(m.points_required) > 0; })
+          .sort(function (a, b) { return a.points_required - b.points_required; });
+        if (!steps.length) { ladder.appendChild(mk('p', 'field-hint', 'Rewards with a target appear here.')); return; }
+        const top = Number(steps[steps.length - 1].points_required);
+        const ol = mk('ol', 'a-ladder');
+        steps.forEach(function (m) {
+          const li = mk('li');
+          li.appendChild(mk('span', 'a-target num', Number(m.points_required) + ' lots'));
+          const t = mk('div');
+          t.appendChild(mk('strong', '', String(m.title || '').trim() || 'No name yet'));
+          if (m.description) t.appendChild(mk('span', 'a-sub', m.description));
+          li.appendChild(t);
+          const rung = mk('div', 'a-rung'), fill = mk('div');
+          rung.setAttribute('aria-hidden', 'true');
+          fill.style.width = (m.points_required / top * 100) + '%';
+          rung.appendChild(fill);
+          li.appendChild(rung);
+          ol.appendChild(li);
+        });
+        ladder.appendChild(ol);
+      }
+
+      function render() {
+        rows.textContent = '';
+        if (!ms.length) rows.appendChild(mk('p', 'field-hint', 'No rewards yet. Members have nothing to claim until you add one.'));
+        ms.forEach(function (m, i) {
+          const row = mk('div', 'a-ms');
+          const bind = function (id, label, key, example) {
+            const inp = addField(row, 'ms-' + id + '-' + i, label, m[key] === undefined ? '' : String(m[key]), example);
+            inp.oninput = function () { m[key] = inp.value; inp.removeAttribute('aria-invalid'); errEl.textContent = ''; dirty(); };
+            return inp;
+          };
+          bind('t', m.active === false ? 'Reward (hidden from members)' : 'Reward', 'title', 'Example: Thailand trip');
+          const p = bind('p', 'Lots required in the month', 'points_required', '500');
+          p.type = 'number'; p.step = '0.01'; p.min = '0.01'; p.classList.add('num');
+          bind('d', 'Description shown to members', 'description');
+          const rm = admBtn('Remove', '', function () {
+            openConfirmDialog('Remove ' + (m.title || 'this reward') + '? Once you save, members can no longer claim it.', 'Remove', function () {
+              ms.splice(i, 1);
+              errEl.textContent = '';
+              render();
+              dirty();
+              addB.focus();
+            });
+          });
+          rm.setAttribute('aria-label', 'Remove reward ' + (i + 1));
+          row.appendChild(rm);
+          rows.appendChild(row);
+        });
+      }
+
+      function save() {
+        const bad = admRulesProblem(ms);
+        errEl.textContent = bad ? bad[2] : '';
+        if (bad) {
+          const inp = el('ms-' + bad[1] + '-' + bad[0]);
+          inp.setAttribute('aria-invalid', 'true');
+          inp.focus();
+          return;
+        }
+        rows.inert = true;
+        addB.disabled = true;
         setBusy(saveB, true, 'Saving...', 'Save rules');
-        callApi('adminSaveRules', [App.token, msList, d.levels], function () {
+        callApi('adminSaveRules', [App.token, ms, d.levels], function (res) {
+          showToast(res.warning || 'Rules saved.');
+          loadAdminRules(main); // picks up the IDs the server gave to new rewards
+        }, function (err) {
+          rows.inert = false;
+          addB.disabled = false;
           setBusy(saveB, false, 'Saving...', 'Save rules');
-          showToast('Rules saved.');
-        }, function (err) { setBusy(saveB, false, 'Saving...', 'Save rules'); showToast(err.message, true); });
-      };
-      const row = mk('div', 'actions-row'); row.appendChild(addB); row.appendChild(saveB);
-      main.appendChild(row);
+          errEl.textContent = err.message;
+        });
+      }
+
+      render();
+      renderLadder();
+      card.appendChild(rows);
+      const foot = mk('div', 'a-foot');
+      foot.appendChild(errEl);
+      foot.appendChild(admRow([saveB, addB, state]));
+      card.appendChild(foot);
+      sec.appendChild(card);
+      main.appendChild(sec);
+
+      const lad = mk('section', 'section-block');
+      lad.appendChild(mk('h2', 'section-title', 'Reward ladder for one month'));
+      lad.appendChild(ladder);
+      main.appendChild(lad);
+
+      const lv = mk('section', 'section-block');
+      lv.appendChild(mk('h2', 'section-title', 'Levels'));
+      lv.appendChild(mk('p', 'a-count', 'Lifetime lots needed for each level. These never reset, and they are changed in the spreadsheet, not here.'));
+      if (d.levels.length) lv.appendChild(admMetrics(d.levels.map(function (l) { return [admShow(l.name), l.lifetime_points]; })));
+      else lv.appendChild(admEmpty('No levels are set.'));
+      main.appendChild(lv);
     }, function (err) { renderErrorRetry(main, err.message, function () { loadAdminRules(main); }); });
   }
 
-  function loadAdminClaims(main, statusFilter) {
-    callApi('adminListClaims', [App.token, statusFilter], function (d) {
-      main.textContent = '';
-      main.appendChild(mk('h1', 'view-title', 'Claims'));
-      const bar = mk('div', 'actions-row');
-      ['pending', 'approved', 'fulfilled', 'rejected', 'all'].forEach(function (st) {
-        const b = mk('button', st === statusFilter ? 'btn btn-primary' : 'btn', st.charAt(0).toUpperCase() + st.slice(1));
-        b.type = 'button'; b.onclick = function () { loadAdminClaims(main, st); };
-        bar.appendChild(b);
-      });
-      main.appendChild(bar);
+  // ---- Claims ----
 
-      const list = mk('div', 'list-stack section-block');
-      if (!d.items.length) list.appendChild(mk('p', 'field-hint', 'No claims in this status.'));
-      d.items.forEach(function (c) {
-        const row = mk('div', 'list-row-col');
-        row.appendChild(mk('strong', '', c.title + ' — ' + (c.memberName || c.memberEmail) + ' (' + c.mt5Id + ')'));
-        const meta = mk('div', 'meta-line');
-        meta.appendChild(mk('span', 'num', c.monthKey));
-        meta.appendChild(mk('span', 'badge', c.status));
-        if (c.adminNote) meta.appendChild(mk('span', '', c.adminNote));
-        row.appendChild(meta);
-        if (c.proofUrl) {
-          const pImg = document.createElement('img');
-          pImg.src = c.proofUrl; pImg.alt = 'Lot proof screenshot'; pImg.className = 'ann-img';
-          const pLnk = mk('a', 'btn', 'View lot proof');
-          pLnk.href = c.proofUrl; pLnk.target = '_blank'; pLnk.rel = 'noopener noreferrer';
-          row.appendChild(pImg); row.appendChild(pLnk);
+  const ADM_CLAIM_STATUS = {
+    pending: ['Pending', 'solid', 'audit'],
+    approved: ['Approved', '', 'check'],
+    fulfilled: ['Given', 'quiet', 'rewards'],
+    rejected: ['Declined', 'quiet', 'alert']
+  };
+
+  function loadAdminClaims(main) {
+    let status = 'pending';
+    admHead(main, 'Claims');
+    const bar = mk('div', 'filter-bar');
+    bar.appendChild(segmented('Claim status', Object.keys(ADM_CLAIM_STATUS).map(function (k) { return [k, ADM_CLAIM_STATUS[k][0]]; }).concat([['all', 'All']]), status, function (v) {
+      status = v;
+      refresh();
+    }));
+    main.appendChild(bar);
+    const load = admResults(main);
+
+    function refresh() {
+      load('adminListClaims', [status], function (box, d) {
+        const items = d.items || [];
+        if (!items.length) {
+          box.appendChild(admEmpty(status === 'pending' ? 'No claims are waiting. New ones appear here when members claim a reward.' : 'No claims with this status.'));
+          return;
         }
-        const btns = mk('div', 'actions-row');
-        const appBtn = mk('button', 'btn btn-primary', 'Approve'); appBtn.type = 'button';
-        appBtn.onclick = function () {
-          openConfirmDialog('Approve ' + c.title + ' for ' + (c.memberName || c.memberEmail) + '?', 'Approve', function () {
-            callApi('adminUpdateClaim', [App.token, c.id, 'approved', ''], function () {
-              showToast('Claim approved.'); loadAdminClaims(main, statusFilter);
-            }, function (err) { showToast(err.message, true); });
-          });
-        };
-        const fulBtn = mk('button', 'btn', 'Mark fulfilled'); fulBtn.type = 'button';
-        fulBtn.onclick = function () {
-          openConfirmDialog('Mark ' + c.title + ' as fulfilled?', 'Mark fulfilled', function () {
-            callApi('adminUpdateClaim', [App.token, c.id, 'fulfilled', ''], function () {
-              showToast('Claim marked fulfilled.'); loadAdminClaims(main, statusFilter);
-            }, function (err) { showToast(err.message, true); });
-          });
-        };
-        const decBtn = mk('button', 'btn', 'Decline'); decBtn.type = 'button';
-        decBtn.onclick = function () {
-          openConfirmDialog('Decline ' + c.title + ' for ' + (c.memberName || c.memberEmail) + '?', 'Decline', function (reason) {
-            callApi('adminUpdateClaim', [App.token, c.id, 'rejected', reason], function () {
-              showToast('Claim declined.'); loadAdminClaims(main, statusFilter);
-            }, function (err) { showToast(err.message, true); });
-          }, true);
-        };
-        btns.appendChild(appBtn); btns.appendChild(fulBtn); btns.appendChild(decBtn);
-        row.appendChild(btns);
-        list.appendChild(row);
+        const count = mk('p', 'a-count num', admPlural(items.length, 'claim'));
+        count.setAttribute('role', 'status');
+        box.appendChild(count);
+        const list = mk('div', 'list-stack');
+        items.forEach(function (c) { list.appendChild(admClaimCard(c, refresh)); });
+        box.appendChild(list);
       });
-      main.appendChild(list);
-    }, function (err) { renderErrorRetry(main, err.message, function () { loadAdminClaims(main, statusFilter); }); });
+    }
+    refresh();
   }
 
-  function loadAdminActivity(main, memberId, monthKey) {
-    callApi('adminListActivity', [App.token, memberId || '', monthKey || ''], function (d) {
-      main.textContent = '';
-      const head = mk('div', 'view-head');
-      head.appendChild(mk('h1', 'view-title', 'Lot adjustments'));
-      const addB = mk('button', 'btn btn-primary', 'Add lots'); addB.type = 'button';
-      addB.onclick = function () { openAddLotsForm(main); };
-      head.appendChild(addB);
-      main.appendChild(head);
+  function admClaimCard(c, refresh) {
+    const who = c.memberName || c.memberEmail || 'this member';
+    const title = admShow(c.title);
+    const card = mk('article', 'list-row-col');
+    const head = mk('div', 'a-claim-head');
+    head.appendChild(mk('h2', '', title));
+    const st = ADM_CLAIM_STATUS[c.status] || [admShow(c.status), 'quiet'];
+    head.appendChild(admBadge(st[0], st[1], st[2]));
+    card.appendChild(head);
 
-      const bar = mk('div', 'filter-bar');
-      const mInp = mk('input'); mInp.id = 'act-mid'; mInp.setAttribute('aria-label', 'Member ID'); mInp.placeholder = 'Member ID (optional)'; mInp.value = memberId || '';
-      const mkInp = mk('input'); mkInp.id = 'act-mk'; mkInp.setAttribute('aria-label', 'Month YYYY-MM'); mkInp.placeholder = 'Month YYYY-MM'; mkInp.value = monthKey || '';
-      const go = mk('button', 'btn', 'Filter'); go.type = 'button';
-      go.onclick = function () { loadAdminActivity(main, mInp.value.trim(), mkInp.value.trim()); };
-      bar.appendChild(mInp); bar.appendChild(mkInp); bar.appendChild(go);
-      main.appendChild(bar);
+    const facts = mk('dl', 'a-facts');
+    [['Member', c.memberName], ['Email', c.memberEmail], ['MT5 ID', c.mt5Id], ['Reward timeline', admTimeline(c.monthKey)], ['Claimed on', admDate(c.createdAt)]].forEach(function (p) {
+      const g = mk('div');
+      g.appendChild(mk('dt', '', p[0]));
+      g.appendChild(mk('dd', 'num', admShow(p[1])));
+      facts.appendChild(g);
+    });
+    card.appendChild(facts);
+    if (c.adminNote) card.appendChild(mk('p', '', (c.status === 'rejected' ? 'Reason: ' : 'Note: ') + c.adminNote));
 
-      if (!d.items.length) {
-        main.appendChild(mk('p', 'field-hint', 'No activity recorded yet.'));
-        return;
-      }
-      const tw = mk('div', 'table-scroll');
-      const tbl = mk('table', 'data-table');
-      const thead = mk('thead'); const hr = mk('tr');
-      ['Member', 'Type', 'Lots', 'Date', 'Status', 'Action'].forEach(function (h) { hr.appendChild(mk('th', '', h)); });
-      thead.appendChild(hr); tbl.appendChild(thead);
-      const tbody = mk('tbody');
-      d.items.forEach(function (a) {
-        const tr = mk('tr');
-        tr.appendChild(mk('td', '', a.memberLabel));
-        tr.appendChild(mk('td', '', a.type));
-        tr.appendChild(mk('td', 'num', (a.points > 0 ? '+' : '') + a.points));
-        tr.appendChild(mk('td', 'num', a.localDate));
-        tr.appendChild(mk('td', '', a.revokedAt ? 'Revoked: ' + a.revokeReason : 'Active'));
-        const tdA = mk('td');
-        if (!a.revokedAt) {
-          const rb = mk('button', 'btn', 'Revoke'); rb.type = 'button';
-          rb.onclick = function () {
-            openConfirmDialog('Revoke ' + a.points + ' lots?', 'Revoke', function (reason) {
-              callApi('adminRevokeActivity', [App.token, a.id, reason], function () {
-                showToast('Activity revoked.'); loadAdminActivity(main, memberId, monthKey);
-              }, function (err) { showToast(err.message, true); });
-            }, true);
-          };
-          tdA.appendChild(rb);
+    if (c.hasProof) {
+      const proof = mk('div', 'hidden');
+      const err = admError();
+      const btn = admBtn('View lot proof', '', function () {
+        if (proof.firstChild) {
+          btn.textContent = proof.classList.toggle('hidden') ? 'View lot proof' : 'Hide lot proof';
+          return;
         }
-        tr.appendChild(tdA);
-        tbody.appendChild(tr);
+        err.textContent = '';
+        setBusy(btn, true, 'Loading proof...', '');
+        callApi('adminGetClaimProof', [App.token, c.id], function (d) {
+          if (!/^data:image\/(png|jpeg|webp);base64,/.test(d.dataUrl || '')) {
+            setBusy(btn, false, '', 'View lot proof');
+            err.textContent = 'The proof image could not be opened.';
+            return;
+          }
+          const img = mk('img', 'a-proof');
+          img.alt = 'Lot proof from ' + who;
+          img.src = d.dataUrl;
+          proof.appendChild(img);
+          proof.classList.remove('hidden');
+          setBusy(btn, false, '', 'Hide lot proof');
+        }, function (e) { setBusy(btn, false, '', 'View lot proof'); err.textContent = e.message; });
       });
-      tbl.appendChild(tbody); tw.appendChild(tbl);
-      main.appendChild(tw);
-    }, function (err) { renderErrorRetry(main, err.message, function () { loadAdminActivity(main, memberId, monthKey); }); });
-  }
+      card.appendChild(btn); card.appendChild(err); card.appendChild(proof);
+    } else card.appendChild(mk('p', 'field-hint', 'No lot proof was attached.'));
 
-  function openAddLotsForm(main) {
-    const box = mk('section', 'section-block chart-wrap');
-    box.appendChild(mk('h2', 'section-title', 'Add manual lots'));
-    const fM = addField(box, 'al-mid', 'Member ID', '');
-    const fP = addField(box, 'al-pts', 'Lots (positive or negative)', ''); fP.type = 'number'; fP.step = '0.01';
-    const fR = addField(box, 'al-rsn', 'Reason', '');
-    const errEl = mk('div', 'field-error'); box.appendChild(errEl);
-    const row = mk('div', 'actions-row');
-    const save = mk('button', 'btn btn-primary', 'Add lots'); save.type = 'button';
-    const cancel = mk('button', 'btn', 'Cancel'); cancel.type = 'button';
-    cancel.onclick = function () { box.remove(); };
-    save.onclick = function () {
-      errEl.textContent = '';
-      setBusy(save, true, 'Saving...', 'Add lots');
-      callApi('adminAddPoints', [App.token, fM.value.trim(), fP.value, fR.value], function () {
-        showToast('Lots added.'); loadAdminActivity(main);
-      }, function (err) { setBusy(save, false, 'Saving...', 'Add lots'); errEl.textContent = err.message; });
+    const update = function (label, primary, ask, status, msg) {
+      return admBtn(label, primary ? 'btn-primary' : '', function () {
+        openConfirmDialog(ask, label, function (reason) {
+          admAct(acts, 'adminUpdateClaim', [c.id, status, reason || ''], msg, refresh);
+        }, status === 'rejected');
+      });
     };
-    row.appendChild(save); row.appendChild(cancel); box.appendChild(row);
-    main.prepend(box);
+    const pending = c.status === 'pending';
+    const open = pending || c.status === 'approved';
+    const acts = admRow([
+      pending && update('Approve', true, 'Approve ' + title + ' for ' + who + '?', 'approved', 'Claim approved.'),
+      open && update('Mark given', !pending, 'Mark ' + title + ' as given to ' + who + '? This cannot be changed later.', 'fulfilled', 'Claim marked given.'),
+      open && update('Decline', false, 'Decline ' + title + ' for ' + who + '? This cannot be changed later.', 'rejected', 'Claim declined.')
+    ]);
+    if (open) card.appendChild(acts);
+    return card;
   }
 
-  function loadAdminAudit(main, offset) {
-    callApi('adminAuditLog', [App.token, offset], function (d) {
-      if (offset === 0) {
-        main.textContent = '';
-        main.appendChild(mk('h1', 'view-title', 'Audit log'));
-        if (!d.items.length) { main.appendChild(mk('p', 'field-hint', 'No audit entries yet.')); return; }
-        const tw = mk('div', 'table-scroll');
-        const tbl = mk('table', 'data-table');
-        const thead = mk('thead'); const hr = mk('tr');
-        ['Time', 'Admin', 'Action', 'Target'].forEach(function (h) { hr.appendChild(mk('th', '', h)); });
-        thead.appendChild(hr); tbl.appendChild(thead);
-        const tbody = mk('tbody'); tbody.id = 'audit-tbody';
-        tbl.appendChild(tbody); tw.appendChild(tbl); main.appendChild(tw);
-      }
-      const tbody = el('audit-tbody');
-      d.items.forEach(function (a) {
-        const tr = mk('tr');
-        tr.appendChild(mk('td', 'num', String(a.at).slice(0, 19)));
-        tr.appendChild(mk('td', '', a.actor_email));
-        tr.appendChild(mk('td', '', a.action));
-        tr.appendChild(mk('td', 'num', a.target_id));
-        tbody.appendChild(tr);
+  // ---- Lot adjustments ----
+
+  function loadAdminActivity(main) {
+    let memberId = '', month = '';
+    const addB = admBtn('Add lots', 'btn-primary', function () { openAddLotsForm(slot, addB, refresh); });
+    admHead(main, 'Lot adjustments', [addB]);
+    const slot = mk('div');
+    main.appendChild(slot);
+
+    const bar = mk('div', 'form-grid');
+    const picker = admMemberPicker(bar, 'act-mem', 'Show one member', function (m) { memberId = m ? m.memberId : ''; refresh(); });
+    const mInp = addField(bar, 'act-month', 'Month', '', 'YYYY-MM');
+    mInp.type = 'month';
+    mInp.onchange = function () {
+      if (mInp.value && !/^\d{4}-\d{2}$/.test(mInp.value)) { showToast('Enter the month as YYYY-MM.', true); return; }
+      month = mInp.value;
+      refresh();
+    };
+    main.appendChild(bar);
+    const load = admResults(main);
+
+    function refresh() {
+      load('adminListActivity', [memberId, month], function (box, d) {
+        const items = d.items || [];
+        const filtered = memberId || month;
+        const clear = filtered && admBtn('Clear filters', 'btn-link', function () {
+          picker.clear();
+          memberId = month = mInp.value = '';
+          refresh();
+        });
+        if (!items.length) {
+          box.appendChild(admEmpty(filtered ? 'No adjustments match these filters.' : "No adjustments yet. Use Add lots to correct a member's total by hand."));
+          if (clear) box.appendChild(admRow([clear], 'a-pager'));
+          return;
+        }
+        const count = mk('span', 'num', items.length >= 100 ? 'Latest 100 adjustments' : admPlural(items.length, 'adjustment'));
+        count.setAttribute('role', 'status');
+        box.appendChild(admRow([count, clear], 'a-count'));
+        const t = admTable('Lot adjustments', ['Member', 'Lots', 'Date', 'Reason', 'Status', 'Actions']);
+        items.forEach(function (a) {
+          const lots = (a.points > 0 ? '+' : '') + admShow(a.points);
+          let last = '';
+          if (!a.revokedAt) {
+            last = admBtn('Revoke', '', function () {
+              openConfirmDialog('Revoke ' + lots + ' lots for ' + admShow(a.memberLabel) + '?', 'Revoke', function (reason) {
+                admAct(last, 'adminRevokeActivity', [a.id, reason], 'Adjustment revoked.', refresh);
+              }, true);
+            });
+            last.setAttribute('aria-label', 'Revoke ' + lots + ' lots for ' + admShow(a.memberLabel));
+          }
+          const st = mk('div');
+          st.appendChild(a.revokedAt ? admBadge('Revoked', 'quiet', 'alert') : admBadge('Active', '', 'check'));
+          if (a.revokedAt) st.appendChild(mk('span', 'a-sub', admShow(a.revokeReason)));
+          admTr(t.tbody, [['a-wrap', a.memberLabel], ['num', lots], ['num a-nowrap', admDate(a.localDate)], ['a-wrap', admShow(a.reason)], ['a-wrap', st], ['', last]]);
+        });
+        box.appendChild(t.wrap);
       });
-      if (d.hasMore) {
-        const more = mk('button', 'btn', 'Load more'); more.type = 'button';
-        more.onclick = function () { more.remove(); loadAdminAudit(main, offset + 50); };
-        main.appendChild(more);
+    }
+    refresh();
+  }
+
+  function openAddLotsForm(slot, trigger, onSaved) {
+    const f = admForm(slot, 'Add lots by hand', trigger);
+    let member = null, saving = false;
+    admMemberPicker(f.node, 'al-mem', 'Member', function (m) { member = m; sync(); });
+    const grid = mk('div', 'form-grid');
+    f.node.appendChild(grid);
+    const fP = addField(grid, 'al-pts', 'Lots', '');
+    fP.type = 'number'; fP.step = '0.01';
+    admHint(fP, "Counts toward this month's rewards. Use a minus sign to take lots away.");
+    const fR = addField(grid, 'al-rsn', 'Reason', '');
+    const errEl = admError();
+    f.node.appendChild(errEl);
+    const save = admBtn('Add lots', 'btn-primary');
+    save.type = 'submit';
+    f.node.appendChild(admRow([save, admBtn('Cancel', '', f.close)]));
+    function sync() {
+      save.disabled = saving || !member;
+      save.textContent = saving ? 'Saving...' : (member ? 'Add lots' : 'Pick a member first');
+    }
+    sync();
+    f.node.onsubmit = function (e) {
+      e.preventDefault();
+      if (save.disabled) return;
+      errEl.textContent = '';
+      if (!Number(fP.value)) { errEl.textContent = 'Enter the lots as a number other than 0.'; fP.focus(); return; }
+      if (!fR.value.trim()) { errEl.textContent = 'Enter a reason.'; fR.focus(); return; }
+      const who = member.name || member.email;
+      saving = true;
+      sync();
+      callApi('adminAddPoints', [App.token, member.memberId, fP.value, fR.value.trim()], function () {
+        showToast('Lots saved for ' + who + '.');
+        f.close();
+        onSaved();
+      }, function (err) { saving = false; sync(); errEl.textContent = err.message; });
+    };
+    f.open();
+  }
+
+  // ---- Audit log ----
+
+  const ADM_ACTIONS = {
+    CREATE_MEMBER: 'Added a member', UPDATE_MEMBER: 'Edited a member', SET_MEMBER_STATUS: 'Changed member status',
+    CREATE_CONTENT: 'Created content', UPDATE_CONTENT: 'Edited content', PUBLISH_CONTENT: 'Published content',
+    UNPUBLISH_CONTENT: 'Unpublished content', DELETE_CONTENT: 'Deleted content', UPLOAD_IMAGE: 'Uploaded an image',
+    SAVE_RULES: 'Saved rules', UPDATE_CLAIM: 'Updated a claim', REVOKE_ACTIVITY: 'Revoked a lot adjustment',
+    ADD_MANUAL_LOTS: 'Added lots by hand', APPLY_IMPORT: 'Imported members', APPLY_VERIFICATION: 'Applied verification',
+    IMPORT_LOTS: 'Imported lots', TEST_LOGIN: 'Used a test login', ADMIN_LOGIN: 'Admin logged in',
+    ADMIN_LOGIN_BLOCKED: 'Admin login stopped after 5 wrong codes', EMAIL_SEND_FAILED: 'Email failed to send'
+  };
+
+  // 'newlyVerified' and 'EMAIL_SEND_FAILED' -> 'Newly verified', 'Email send failed'
+  function admSentence(key) {
+    const s = String(key || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
+    return (s.charAt(0).toUpperCase() + s.slice(1)).replace(/^Mt5 id/, 'MT5 ID');
+  }
+
+  function admAuditDetails(json) {
+    let o = null;
+    try { o = JSON.parse(json || '{}'); } catch (e) { return String(json); }
+    if (!o || typeof o !== 'object') return '';
+    return Object.keys(o).filter(function (k) { return o[k] !== '' && o[k] !== null; }).map(function (k) {
+      return admSentence(k) + ': ' + (typeof o[k] === 'object' ? JSON.stringify(o[k]) : o[k]);
+    }).join(', ');
+  }
+
+  function loadAdminAudit(main) {
+    callApi('adminAuditLog', [App.token, 0], function (first) {
+      admHead(main, 'Audit log');
+      if (!(first.items || []).length) { main.appendChild(admEmpty('Nothing recorded yet. Every admin change will be listed here.')); return; }
+      const t = admTable('Audit log', ['Time (IST)', 'Who', 'Action', 'Details']);
+      main.appendChild(t.wrap);
+      let offset = 0;
+      const more = admBtn('Load more', '', function () {
+        setBusy(more, true, STRINGS.loading, 'Load more');
+        callApi('adminAuditLog', [App.token, offset], add, function (err) {
+          setBusy(more, false, STRINGS.loading, 'Load more');
+          showToast(err.message, true);
+        });
+      });
+      main.appendChild(admRow([more], 'a-pager'));
+      function add(d) {
+        const items = d.items || [];
+        items.forEach(function (a) {
+          const info = mk('div', '', admAuditDetails(a.details_json));
+          if (a.target_id) info.appendChild(mk('span', 'a-sub num', a.target_id));
+          admTr(t.tbody, [['num a-nowrap', admDate(a.at)], ['a-wrap', a.actor_email], ['a-nowrap', ADM_ACTIONS[a.action] || admSentence(a.action)], ['a-wrap', info]]);
+        });
+        offset += items.length;
+        setBusy(more, false, STRINGS.loading, 'Load more');
+        more.classList.toggle('hidden', !d.hasMore);
       }
-    }, function (err) { renderErrorRetry(main, err.message, function () { loadAdminAudit(main, offset); }); });
+      add(first);
+    }, function (err) { renderErrorRetry(main, err.message, function () { loadAdminAudit(main); }); });
   }
 </script>

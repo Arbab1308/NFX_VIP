@@ -1,290 +1,540 @@
+<style>
+  .c-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-4); }
+  .c-head .section-title { margin: 0; }
+  .c-plot { position: relative; height: 376px; border-radius: var(--r-row); cursor: crosshair; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .c-plot svg { display: block; position: absolute; left: 0; top: 52px; }
+  .c-plot text { font: 500 12px var(--sans); fill: var(--mute); }
+  .c-plot .c-halo { stroke: var(--bg); stroke-width: 6px; stroke-linejoin: round; paint-order: stroke; }
+  .c-plot .c-reward { font-weight: 600; fill: var(--ink); }
+  .c-plot .c-won, .c-plot .c-now { font-weight: 600; fill: var(--wine); }
+  .c-tip { position: absolute; left: 0; top: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--s-2); width: max-content; max-width: 100%; padding: 8px 12px; border-radius: 14px; background: var(--wine-d); color: var(--night-text); font-size: 13px; line-height: 1.4; pointer-events: none; }
+  .c-grid-line { stroke: var(--line); }
+  .c-zero, .c-day { stroke: var(--mute); }
+  .c-level { stroke: var(--mute); stroke-width: 1.5; stroke-dasharray: 6 4; }
+  .c-level.c-done { stroke: var(--rose); stroke-dasharray: none; }
+  .c-area { fill: var(--wine); opacity: .12; }
+  .c-line { fill: none; stroke: var(--wine); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+  .c-draw { stroke-dasharray: 1; animation: draw 900ms var(--ease) both; }
+  .c-pace { stroke: var(--rose); stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round; }
+  .c-end { stroke: var(--wine); stroke-width: 2; }
+  .c-bar { fill: var(--rose); }
+  .c-minus { fill: var(--bg); stroke: var(--rose); stroke-width: 1.5; }
+  .c-bar.c-on { fill: var(--wine); }
+  .c-cross { stroke: var(--wine); stroke-width: 1.5; }
+  .c-dot { fill: var(--wine); stroke: var(--bg); stroke-width: 2; }
+  .c-notes { display: grid; gap: var(--s-2); margin-top: var(--s-4); font-size: 14px; color: var(--mute); }
+  .c-notes strong { color: var(--ink); }
+  .c-claims { display: grid; gap: var(--s-3); margin-top: var(--s-4); }
+  .c-table { max-height: 376px; overflow: auto; box-shadow: var(--dn); }
+
+  .c-consist { display: flex; flex-wrap: wrap; gap: var(--s-6) var(--s-10); }
+  .c-stats { flex: 1 1 200px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--s-5) var(--s-8); }
+  .c-stats .desk-metric-val { font-size: 48px; line-height: 1.1; }
+  .c-board { flex: 1 1 min(100%, 440px); max-width: 560px; min-width: 0; }
+  .c-cal { display: grid; grid-template-columns: 36px repeat(12, minmax(0, 1fr)); font-size: 12px; line-height: 1.2; color: var(--mute); animation: c-in 400ms var(--ease); }
+  .c-row { display: contents; }
+  .c-month { grid-row: 1; min-height: 20px; white-space: nowrap; overflow-wrap: normal; }
+  .c-wd { align-self: center; }
+  .c-cell { position: relative; aspect-ratio: 1; min-width: 0; cursor: pointer; forced-color-adjust: none; }
+  .c-cell::before { content: ''; position: absolute; inset: 2px; border-radius: 5px; }
+  .c-cell:focus-visible { outline-offset: 0; z-index: 2; }
+  .c-traded::before { background: var(--wine); }
+  .c-none::before { border: 1px solid var(--mute); }
+  .c-future { cursor: default; }
+  .c-today::before { inset: 4px; border-radius: 4px; outline: 2px solid var(--ink); outline-offset: 1px; }
+  .c-cell.c-on:not(.c-today)::before { inset: 0; }
+  .c-read { min-height: 44px; margin-top: var(--s-3); font-size: 14px; font-weight: 600; color: var(--ink); }
+  .c-legend { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-5); font-size: 14px; color: var(--mute); }
+  .c-legend span { display: inline-flex; align-items: center; gap: var(--s-2); }
+  .c-legend .c-cell { width: 22px; cursor: default; }
+  @keyframes c-in { from { opacity: .2; } }
+  @media (max-width: 599px) {
+    .c-cal { grid-template-columns: 15px repeat(12, minmax(0, 1fr)); margin-inline: -6px; }
+    .c-rest { display: none; }
+    .c-stats { column-gap: var(--s-5); }
+    .c-stats .desk-metric-val { font-size: 40px; }
+  }
+</style>
 <script>
-  function renderMonthChart(container, series, milestones, onSelectMilestone) {
-    container.textContent = '';
-    if (!series || !series.length) return;
+  const C_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const C_WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-    const wrap = document.createElement('div');
-    wrap.className = 'chart-wrap';
-
-    const maxMilestone = milestones.reduce(function (mx, m) {
-      return Math.max(mx, Number(m.pointsRequired) || 0);
-    }, 0);
-    const maxTotal = series.reduce(function (mx, p) {
-      return p.totalPoints != null ? Math.max(mx, p.totalPoints) : mx;
-    }, 0);
-    const topMax = Math.max(100, maxMilestone, maxTotal) * 1.1;
-
-    const maxDayPts = series.reduce(function (mx, p) {
-      return p.dayPoints != null ? Math.max(mx, p.dayPoints) : mx;
-    }, 0);
-    const barMax = Math.max(1, maxDayPts);
-
-    const W = 680, H = 280;
-    const padL = 40, padR = 136, padT = 14;
-    const topH = 152, gap = 20, botH = 64;
-    const botY = padT + topH + gap;
-    const plotW = W - padL - padR;
-    const n = series.length;
-
-    function xFor(idx) {
-      return padL + (n <= 1 ? plotW / 2 : (idx / (n - 1)) * plotW);
-    }
-    function yTop(val) {
-      return padT + topH - (val / topMax) * topH;
-    }
-    function yBot(val) {
-      return botY + botH - (val / barMax) * botH;
-    }
-
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-    svg.setAttribute('class', 'month-svg');
-    svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', 'Monthly lots progress and daily activity chart');
-
-    // Faint horizontal grid lines + Y-axis scale ticks
-    const yTicks = [0, Math.round(topMax / 2), Math.round(topMax)];
-    yTicks.forEach(function (val) {
-      const y = yTop(val);
-      const gl = document.createElementNS(ns, 'line');
-      gl.setAttribute('x1', padL); gl.setAttribute('x2', padL + plotW);
-      gl.setAttribute('y1', y); gl.setAttribute('y2', y);
-      gl.setAttribute('stroke', 'rgba(245,241,234,0.08)');
-      gl.setAttribute('stroke-width', '1');
-      svg.appendChild(gl);
-
-      const yt = document.createElementNS(ns, 'text');
-      yt.setAttribute('x', padL - 6);
-      yt.setAttribute('y', y + 4);
-      yt.setAttribute('text-anchor', 'end');
-      yt.setAttribute('fill', '#B8AE9E');
-      yt.setAttribute('font-size', '10');
-      yt.textContent = String(val);
-      svg.appendChild(yt);
-    });
-
-    // Milestone levels
-    milestones.forEach(function (m) {
-      const y = yTop(m.pointsRequired);
-      const crossed = m.state !== 'locked';
-      const line = document.createElementNS(ns, 'line');
-      line.setAttribute('x1', padL); line.setAttribute('x2', padL + plotW);
-      line.setAttribute('y1', y); line.setAttribute('y2', y);
-      line.setAttribute('stroke', crossed ? '#D4AF7A' : 'rgba(184,174,158,0.45)');
-      line.setAttribute('stroke-width', crossed ? '1.5' : '1');
-      if (!crossed) line.setAttribute('stroke-dasharray', '4 4');
-      svg.appendChild(line);
-
-      const lbl = document.createElementNS(ns, 'text');
-      lbl.setAttribute('x', padL + plotW + 6);
-      lbl.setAttribute('y', y + 4);
-      lbl.setAttribute('fill', crossed ? '#E6C99B' : '#B8AE9E');
-      lbl.setAttribute('font-size', '11');
-      lbl.setAttribute('font-family', 'inherit');
-      const statusTag = m.state === 'ready' ? 'Claim'
-        : (m.state === 'locked' ? String(m.pointsRequired) : m.state.charAt(0).toUpperCase() + m.state.slice(1));
-      lbl.textContent = m.title + ' (' + statusTag + ')';
-      if (m.state === 'ready' && onSelectMilestone) {
-        lbl.style.cursor = 'pointer';
-        lbl.addEventListener('click', function () { onSelectMilestone(m); });
-      }
-      svg.appendChild(lbl);
-    });
-
-    // Cumulative line
-    const pts = [];
-    series.forEach(function (p, i) {
-      if (p.totalPoints != null) pts.push(xFor(i).toFixed(1) + ',' + yTop(p.totalPoints).toFixed(1));
-    });
-    if (pts.length >= 1) {
-      const poly = document.createElementNS(ns, 'polyline');
-      poly.setAttribute('fill', 'none');
-      poly.setAttribute('stroke', '#D4AF7A');
-      poly.setAttribute('stroke-width', '2');
-      poly.setAttribute('points', pts.join(' '));
-      svg.appendChild(poly);
-    }
-
-    // Bottom bars, crosshair & date ticks
-    const barW = Math.max(4, Math.min(12, plotW / n - 2));
-    const activePts = series.filter(function (p) { return p.dayPoints != null; });
-    const activeDays = activePts.filter(function (p) { return p.dayPoints > 0; }).length;
-    const peakDay = activePts.reduce(function (mx, p) { return Math.max(mx, Number(p.dayPoints) || 0); }, 0);
-
-    const chartHead = document.createElement('div');
-    chartHead.className = 'chart-head';
-    const tip = document.createElement('div');
-    tip.className = 'chart-tip num';
-    tip.textContent = 'Tap or hover a day to inspect lots.';
-    const stats = document.createElement('div');
-    stats.className = 'chart-stats num';
-    stats.textContent = 'Active days: ' + activeDays + '   Peak day: +' + peakDay + ' lots';
-    chartHead.appendChild(tip);
-    chartHead.appendChild(stats);
-
-    const cross = document.createElementNS(ns, 'line');
-    cross.setAttribute('y1', padT);
-    cross.setAttribute('y2', botY + botH);
-    cross.setAttribute('stroke', 'rgba(245,241,234,0.28)');
-    cross.setAttribute('stroke-width', '1');
-    cross.setAttribute('stroke-dasharray', '2 2');
-    cross.style.display = 'none';
-    svg.appendChild(cross);
-
-    const dot = document.createElementNS(ns, 'circle');
-    dot.setAttribute('r', '4');
-    dot.setAttribute('fill', '#E6C99B');
-    dot.setAttribute('stroke', '#11100E');
-    dot.setAttribute('stroke-width', '1.5');
-    dot.style.display = 'none';
-    svg.appendChild(dot);
-
-    series.forEach(function (p, i) {
-      const cx = xFor(i);
-      if (p.dayPoints != null && p.dayPoints > 0) {
-        const bh = Math.max(2, (p.dayPoints / barMax) * botH);
-        const rect = document.createElementNS(ns, 'rect');
-        rect.setAttribute('x', (cx - barW / 2).toFixed(1));
-        rect.setAttribute('y', (botY + botH - bh).toFixed(1));
-        rect.setAttribute('width', barW.toFixed(1));
-        rect.setAttribute('height', bh.toFixed(1));
-        rect.setAttribute('rx', '2');
-        rect.setAttribute('fill', '#C69C6D');
-        svg.appendChild(rect);
-      }
-      // Hit area
-      if (p.dayPoints != null && p.totalPoints != null) {
-        const hit = document.createElementNS(ns, 'rect');
-        hit.setAttribute('x', (cx - plotW / n / 2).toFixed(1));
-        hit.setAttribute('y', padT);
-        hit.setAttribute('width', (plotW / n).toFixed(1));
-        hit.setAttribute('height', padT + topH + gap + botH - padT);
-        hit.setAttribute('fill', 'transparent');
-        hit.style.cursor = 'pointer';
-        const show = function () {
-          tip.textContent = p.date + ': +' + p.dayPoints + ' lots (total ' + p.totalPoints + ' lots)';
-          cross.setAttribute('x1', cx.toFixed(1));
-          cross.setAttribute('x2', cx.toFixed(1));
-          cross.style.display = 'block';
-          dot.setAttribute('cx', cx.toFixed(1));
-          dot.setAttribute('cy', yTop(p.totalPoints).toFixed(1));
-          dot.style.display = 'block';
-        };
-        hit.addEventListener('mouseenter', show);
-        hit.addEventListener('click', show);
-        svg.appendChild(hit);
-      }
-      if (p.day === 1 || p.day % 5 === 0 || p.day === n) {
-        const dt = document.createElementNS(ns, 'text');
-        dt.setAttribute('x', cx);
-        dt.setAttribute('y', botY + botH + 16);
-        dt.setAttribute('text-anchor', 'middle');
-        dt.setAttribute('fill', '#B8AE9E');
-        dt.setAttribute('font-size', '11');
-        dt.textContent = String(p.day);
-        svg.appendChild(dt);
-      }
-    });
-
-    wrap.appendChild(chartHead);
-    wrap.appendChild(svg);
-
-    // Show as table toggle
-    const toggleBtn = document.createElement('button');
-    toggleBtn.type = 'button';
-    toggleBtn.className = 'btn';
-    toggleBtn.textContent = 'Show as table';
-    const tableWrap = document.createElement('div');
-    tableWrap.className = 'hidden table-scroll';
-    const tbl = document.createElement('table');
-    tbl.className = 'data-table num';
-    const thead = document.createElement('thead');
-    const hr = document.createElement('tr');
-    ['Date', 'Day lots', 'Total'].forEach(function (h) {
-      const th = document.createElement('th'); th.textContent = h; hr.appendChild(th);
-    });
-    thead.appendChild(hr);
-    tbl.appendChild(thead);
-    const tbody = document.createElement('tbody');
-    series.filter(function (p) { return p.dayPoints != null; }).forEach(function (p) {
-      const tr = document.createElement('tr');
-      [p.date, String(p.dayPoints), String(p.totalPoints)].forEach(function (v) {
-        const td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
-      });
-      tbody.appendChild(tr);
-    });
-    tbl.appendChild(tbody);
-    tableWrap.appendChild(tbl);
-
-    toggleBtn.onclick = function () {
-      const showTable = tableWrap.classList.contains('hidden');
-      tableWrap.classList.toggle('hidden', !showTable);
-      svg.classList.toggle('hidden', showTable);
-      tip.classList.toggle('hidden', showTable);
-      toggleBtn.textContent = showTable ? 'Show as chart' : 'Show as table';
-    };
-
-    wrap.appendChild(toggleBtn);
-    wrap.appendChild(tableWrap);
-    container.appendChild(wrap);
+  // '2026-12-02' -> '2 Dec 2026', read as text so no timezone can move the day
+  function cDate(iso) {
+    const p = String(iso).split('-');
+    return Number(p[2]) + ' ' + C_MONTHS[Number(p[1]) - 1] + ' ' + p[0];
   }
 
-  function renderConsistencyGrid(container, days, consistencyPct, currentStreak) {
-    container.textContent = '';
-    if (!days || !days.length) return;
+  function cLots(n) { return Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+  function cAxis(n) {
+    const a = Math.abs(n);
+    return a >= 10000 ? cLots(Math.round(n / 100) / 10) + 'K' : cLots(a >= 100 ? Math.round(n) : n);
+  }
 
-    const wrap = document.createElement('div');
-    wrap.className = 'hm-wrap';
+  function cNextReward(milestones, total) {
+    return milestones.filter(function (m) { return Number(m.pointsRequired) > total; })
+      .sort(function (a, b) { return a.pointsRequired - b.pointsRequired; })[0];
+  }
 
-    const head = document.createElement('div');
-    head.className = 'chart-head';
-    const tip = document.createElement('div');
-    tip.className = 'chart-tip num';
-    tip.textContent = '12-week discipline (tap or hover a day)';
-    const stats = document.createElement('div');
-    stats.className = 'chart-stats num';
-    stats.textContent = 'This month: ' + (consistencyPct || 0) + '%   Streak: ' + (currentStreak || 0) + ' days';
-    head.appendChild(tip);
-    head.appendChild(stats);
-    wrap.appendChild(head);
+  // Up to the next unreached reward (or the highest total) plus headroom; below zero only when the data goes there.
+  function cRange(totals, next) {
+    const lo = Math.min.apply(null, [0].concat(totals));
+    const hi = Math.max.apply(null, [0, next ? Number(next.pointsRequired) : 0].concat(totals));
+    const pad = (hi - lo || 1) * 0.12;
+    return { lo: lo < 0 ? lo - pad : 0, hi: hi + pad };
+  }
 
-    const grid = document.createElement('div');
-    grid.className = 'hm-grid';
-    grid.setAttribute('role', 'grid');
-    grid.setAttribute('aria-label', '12-week traded and non-traded consistency grid');
+  function cTicks(lo, hi) {
+    const raw = (hi - lo) / 4;
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = Math.max(0.01, [1, 2, 2.5, 5, 10].find(function (k) { return k * mag >= raw * 0.999; }) * mag);
+    const out = [];
+    for (let k = Math.ceil(lo / step); k * step <= hi; k++) out.push(Number((k * step).toFixed(2)) || 0);
+    return out;
+  }
 
-    days.forEach(function (d) {
-      const cell = document.createElement('div');
-      cell.className = 'hm-cell' + (d.status === 'traded' ? ' traded' : (d.status === 'no-trade' ? ' no-trade' : ''));
-      if (d.status === 'future') cell.style.opacity = '0.25';
-      const label = d.status === 'traded' ? 'Traded' : (d.status === 'no-trade' ? 'No trade (logged)' : (d.status === 'future' ? 'Upcoming' : 'No entry'));
-      cell.title = d.date + ': ' + label;
-      cell.setAttribute('aria-label', d.date + ': ' + label);
-      const show = function () { tip.textContent = d.date + ': ' + label; };
-      cell.addEventListener('mouseenter', show);
-      cell.addEventListener('click', show);
-      grid.appendChild(cell);
+  // Lots a day needed to go from total to target over the days left, rounded up so the pace is never short.
+  function cPace(total, target, days) { return Math.ceil((target - total) / days * 100 - 1e-6) / 100; }
+
+  // Day numbers that fit: Today, then the last day, the first and every fifth, skipping any that would touch.
+  function cDayTicks(count, today, band) {
+    const kept = [];
+    [today, count, 1, 5, 10, 15, 20, 25].forEach(function (d) {
+      if (d < 1 || d > count) return;
+      const clash = kept.some(function (k) { return Math.abs(k - d) * band < (k === today ? 36 : 24); });
+      if (!clash) kept.push(d);
     });
-    wrap.appendChild(grid);
+    return kept;
+  }
 
-    const legend = document.createElement('div');
-    legend.className = 'hm-legend';
-    [
-      ['#D4AF7A', 'Traded'],
-      ['#7D674C', 'No trade'],
-      ['#26221D', 'No entry']
-    ].forEach(function (pair) {
-      const item = document.createElement('span');
-      item.className = 'hm-leg-item';
-      const box = document.createElement('span');
-      box.className = 'hm-leg-box';
-      box.style.background = pair[0];
-      item.appendChild(box);
-      item.appendChild(document.createTextNode(pair[1]));
+  // Does a line through these [x, y] points touch the box?
+  function cHits(points, box) {
+    return points.some(function (b, i) {
+      const a = points[i ? i - 1 : 0];
+      let t0 = 0, t1 = 1;
+      return [[a[0], b[0], box.x0, box.x1], [a[1], b[1], box.y0, box.y1]].every(function (s) {
+        const d = s[1] - s[0];
+        if (!d) return s[0] >= s[2] && s[0] <= s[3];
+        const p = (s[2] - s[0]) / d, q = (s[3] - s[0]) / d;
+        t0 = Math.max(t0, Math.min(p, q));
+        t1 = Math.min(t1, Math.max(p, q));
+        return t0 <= t1;
+      });
+    });
+  }
+
+  function cSvg(parent, tag, attrs, text) {
+    const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    if (text !== undefined) n.textContent = text;
+    parent.appendChild(n);
+    return n;
+  }
+
+  // Bar with a rounded data end and a square end on the zero line
+  function cBarPath(x, w, y0, y1) {
+    const h = Math.abs(y1 - y0), r = Math.min(4, w / 2, h), s = y1 < y0 ? 1 : -1;
+    return 'M' + x + ' ' + y0 + 'V' + (y1 + s * r) + 'Q' + x + ' ' + y1 + ' ' + (x + r) + ' ' + y1 +
+      'H' + (x + w - r) + 'Q' + (x + w) + ' ' + y1 + ' ' + (x + w) + ' ' + (y1 + s * r) + 'V' + y0 + 'Z';
+  }
+
+  // Not reached yet, including a reward declined after its lots were corrected down
+  function cOpen(m) { return m.state === 'locked' || (m.state === 'rejected' && m.remaining > 0); }
+
+  function renderMonthChart(container, series, milestones, onSelectMilestone) {
+    container.textContent = '';
+    series = series || [];
+    milestones = milestones || [];
+    const card = mk('div', 'card');
+    const head = mk('div', 'c-head');
+    head.appendChild(mk('h2', 'section-title', 'Lots this month'));
+    card.appendChild(head);
+    container.appendChild(card);
+
+    const known = series.filter(function (p) { return p.dayPoints != null && p.totalPoints != null; });
+    const total = known.length ? known[known.length - 1].totalPoints : 0;
+    const next = cNextReward(milestones, total);
+    const lastDate = series.length ? series[series.length - 1].date : '';
+
+    function addClaims() {
+      const ready = milestones.filter(function (m) { return m.state === 'ready'; });
+      if (!ready.length || !onSelectMilestone) return;
+      const box = mk('div', 'c-claims');
+      ready.forEach(function (m) {
+        const row = mk('div', 'list-row');
+        const info = mk('div');
+        info.appendChild(mk('strong', '', m.title));
+        info.appendChild(mk('div', 'field-hint', cLots(m.pointsRequired) + ' lots reached. Ready to claim.'));
+        const b = mk('button', 'btn', m.adminNote ? 'Claim again' : 'Claim');
+        b.type = 'button';
+        b.setAttribute('aria-label', b.textContent + ' ' + m.title);
+        b.onclick = function () { onSelectMilestone(m); };
+        row.appendChild(info);
+        row.appendChild(b);
+        box.appendChild(row);
+      });
+      card.appendChild(box);
+    }
+
+    if (!known.some(function (p) { return Number(p.dayPoints) !== 0; })) {
+      const empty = mk('div', 'state-box');
+      empty.appendChild(mk('strong', '', 'No lots recorded yet this month'));
+      empty.appendChild(mk('p', '', 'Lots from your MT5 account show here after the admin uploads them.' +
+        (next ? ' Your first target is ' + next.title + ' at ' + cLots(next.pointsRequired) + ' lots.' : '') +
+        (lastDate ? ' The count resets after ' + cDate(lastDate) + '.' : '')));
+      card.appendChild(empty);
+      addClaims();
+      return;
+    }
+
+    const count = series.length;
+    const today = known[known.length - 1].day;
+    const daysLeft = count - today + 1; // including today
+    const pace = next ? cPace(total, next.pointsRequired, daysLeft) : 0;
+    const paceText = cLots(pace) + ' lots ' + (daysLeft === 1 ? 'today' : 'a day');
+
+    const plot = mk('div', 'c-plot num');
+    plot.tabIndex = 0;
+    plot.setAttribute('role', 'slider');
+    plot.setAttribute('aria-label', 'Lots by day. Use the arrow keys to move between days.');
+    plot.setAttribute('aria-valuemin', known[0].day);
+    plot.setAttribute('aria-valuemax', today);
+    const tip = mk('div', 'c-tip');
+    tip.setAttribute('aria-hidden', 'true');
+    plot.appendChild(tip);
+
+    const tableWrap = mk('div', 'table-scroll c-table hidden');
+    tableWrap.tabIndex = 0;
+    tableWrap.setAttribute('role', 'region');
+    tableWrap.setAttribute('aria-label', 'Lots by day');
+    const table = mk('table', 'data-table num');
+    const hr = mk('tr');
+    ['Date', 'Lots that day', 'Total so far'].forEach(function (h) {
+      const th = mk('th', '', h);
+      th.scope = 'col';
+      hr.appendChild(th);
+    });
+    table.appendChild(mk('thead')).appendChild(hr);
+    const body = table.appendChild(mk('tbody'));
+    known.forEach(function (p) {
+      const tr = body.appendChild(mk('tr'));
+      [cDate(p.date), cLots(p.dayPoints), cLots(p.totalPoints)].forEach(function (v) { tr.appendChild(mk('td', '', v)); });
+    });
+    tableWrap.appendChild(table);
+
+    head.appendChild(segmented('Show lots as', [['chart', 'Chart'], ['table', 'Table']], 'chart', function (v) {
+      plot.classList.toggle('hidden', v !== 'chart');
+      tableWrap.classList.toggle('hidden', v !== 'table');
+    }));
+    card.appendChild(plot);
+    card.appendChild(tableWrap);
+
+    const notes = mk('div', 'c-notes num');
+    const goal = mk('p');
+    if (next) {
+      goal.appendChild(mk('strong', '', paceText));
+      goal.appendChild(document.createTextNode(' needed to reach ' + next.title + ' at ' + cLots(next.pointsRequired) + ' lots (dotted line). ' +
+        (daysLeft === 1 ? 'Today is the last day.' : daysLeft + ' days left, including today.')));
+    } else if (milestones.length) {
+      goal.appendChild(mk('strong', '', 'Every reward is reached this month.'));
+    }
+    if (goal.firstChild) notes.appendChild(goal);
+    const best = known.reduce(function (a, b) { return b.dayPoints > a.dayPoints ? b : a; });
+    const active = known.filter(function (p) { return p.dayPoints > 0; }).length;
+    notes.appendChild(mk('p', '', 'Days with lots: ' + active + (active ? '. Best day: ' + cLots(best.dayPoints) + ' lots on ' + cDate(best.date) + '.' : '.')));
+    const others = notes.appendChild(mk('p')); // filled by draw(): rewards with no room for a label on the chart
+    card.appendChild(notes);
+    addClaims();
+
+    const L = 46, R = 10, TOP = 24, Y0 = 200, BAR_TOP = 232, BAR_BOT = 296, H = 324;
+    let width = 0, firstDraw = 0, sel = known.length - 1, svg = null, marks = null;
+
+    function draw() {
+      if (svg) svg.remove();
+      svg = cSvg(plot, 'svg', { width: width, height: H, 'aria-hidden': 'true' });
+      const right = width - R, band = (right - L) / count;
+      const x = function (day) { return L + (day - 0.5) * band; };
+      const range = cRange(known.map(function (p) { return p.totalPoints; }), next);
+      const y = function (v) { return Y0 - (v - range.lo) / (range.hi - range.lo) * (Y0 - TOP); };
+      const hLine = function (yy, cls) { return cSvg(svg, 'line', { x1: L, x2: right, y1: yy, y2: yy, 'class': cls }); };
+      const endLabel = cDate(lastDate).replace(/ \d{4}$/, '');
+
+      cSvg(svg, 'line', { x1: right, x2: right, y1: TOP - 6, y2: BAR_BOT, 'class': 'c-end' });
+
+      cTicks(range.lo, range.hi).forEach(function (t) {
+        hLine(y(t), t === 0 ? 'c-zero' : 'c-grid-line');
+        cSvg(svg, 'text', { x: L - 6, y: y(t) + 4, 'text-anchor': 'end' }, cAxis(t));
+      });
+      cSvg(svg, 'line', { x1: x(today), x2: x(today), y1: TOP, y2: BAR_BOT, 'class': 'c-grid-line' });
+
+      const line = known.map(function (p) { return x(p.day).toFixed(1) + ' ' + y(p.totalPoints).toFixed(1); }).join('L');
+      cSvg(svg, 'path', { d: 'M' + x(known[0].day).toFixed(1) + ' ' + y(0) + 'L' + line + 'L' + x(today).toFixed(1) + ' ' + y(0) + 'Z', 'class': 'c-area' });
+
+      const inRange = milestones.filter(function (m) { return m.pointsRequired > 0 && m.pointsRequired <= range.hi; });
+      inRange.forEach(function (m) { hLine(y(m.pointsRequired), 'c-level' + (cOpen(m) ? '' : ' c-done')); });
+      if (next && daysLeft > 1) {
+        cSvg(svg, 'line', { x1: x(today), y1: y(total), x2: x(count), y2: y(next.pointsRequired), 'class': 'c-pace' });
+      }
+      const path = cSvg(svg, 'path', { d: 'M' + line, 'class': 'c-line', pathLength: 1 });
+      const age = firstDraw ? performance.now() - firstDraw : 0;
+      if (!firstDraw) firstDraw = performance.now();
+      if (age < 900 && !reducedMotion()) { // a resize during the first draw continues it instead of restarting
+        path.classList.add('c-draw');
+        path.style.animationDelay = -age + 'ms';
+        path.addEventListener('animationend', function () { path.classList.remove('c-draw'); });
+      }
+
+      const cross = cSvg(svg, 'line', { y1: 0, y2: BAR_BOT, 'class': 'c-cross' });
+      cSvg(svg, 'text', { x: 0, y: 12, 'class': 'c-halo' }, 'Total lots');
+      cSvg(svg, 'text', { x: right, y: 12, 'text-anchor': 'end', 'class': 'c-halo c-now' }, 'Resets after ' + endLabel);
+
+      // Text goes on last so its halo clears the lines. The next target gets a label first, then from the top down.
+      const placed = [], left = [];
+      const dataPts = known.map(function (p) { return [x(p.day), y(p.totalPoints)]; });
+      const pacePts = next && daysLeft > 1 ? [[x(today), y(total)], [x(count), y(next.pointsRequired)]] : [];
+      // Adds a label only where it covers neither line, no other label and (unless allowed) no reward level
+      const label = function (text, onRight, ly, cls, overLevels) {
+        const t = cSvg(svg, 'text', { x: onRight ? right - 6 : L + 6, y: ly, 'text-anchor': onRight ? 'end' : 'start', 'class': 'c-halo c-reward' + cls }, text);
+        const w = t.getComputedTextLength(), x0 = onRight ? right - 6 - w : L + 6;
+        const box = { x0: x0 - 5, x1: x0 + w + 5, y0: ly - 15, y1: ly + 6 };
+        const clash = x0 < L || cHits(dataPts, box) || cHits(pacePts, box) ||
+          placed.some(function (b) { return b.x0 < box.x1 && b.x1 > box.x0 && b.y0 < box.y1 - 4 && b.y1 - 4 > box.y0; }) ||
+          (!overLevels && inRange.some(function (o) { const ry = y(o.pointsRequired); return ry > box.y0 && ry < box.y1; }));
+        if (clash) t.remove();
+        else placed.push(box);
+        return !clash;
+      };
+      const maxChars = Math.floor((right - L) / 7);
+      milestones.slice().sort(function (a, b) {
+        return (b === next) - (a === next) || b.pointsRequired - a.pointsRequired;
+      }).forEach(function (m) {
+        const tail = ', ' + cLots(m.pointsRequired) + ' lots' + (m.state === 'ready' ? ', ready' : cOpen(m) ? '' : ', reached');
+        const room = Math.max(4, maxChars - tail.length);
+        const name = m.title.length > room ? Array.from(m.title).slice(0, room - 1).join('') + '\u2026' : m.title;
+        const cls = cOpen(m) ? '' : ' c-won';
+        // Below the current total the free space is at the month end, above it at the month start
+        const sides = m.pointsRequired <= total ? [true, false] : [false];
+        const ok = inRange.indexOf(m) !== -1 && sides.some(function (onRight) {
+          return label(name + tail, onRight, y(m.pointsRequired) - 7, cls, m === next);
+        });
+        if (ok) return;
+        left.push(m); // named in the note below; the line keeps its lots figure when that fits
+        if (sides[0] && inRange.indexOf(m) !== -1) label(cLots(m.pointsRequired) + ' lots', true, y(m.pointsRequired) - 7, cls, false);
+      });
+      left.sort(function (a, b) { return a.pointsRequired - b.pointsRequired; });
+      setText(others, left.length ? 'Other rewards: ' + left.map(function (m) {
+        return m.title + ' at ' + cLots(m.pointsRequired) + ' lots';
+      }).join('; ') + '.' : '');
+
+      if (next && daysLeft > 1) { // the note below always says it too
+        const from = right - 6 - paceText.length * 7;
+        const py = y(total + (next.pointsRequired - total) * (from - x(today)) / (x(count) - x(today))) + 20;
+        if (from > x(today) + 8 && py < y(0) - 6) label(paceText, true, py, '', false);
+      }
+
+      // Daily bars share the day scale but have their own zero line
+      const daily = known.map(function (p) { return p.dayPoints; });
+      const bLo = Math.min.apply(null, [0].concat(daily)), bHi = Math.max.apply(null, [0].concat(daily));
+      const by = function (v) { return BAR_BOT - (v - bLo) / (bHi - bLo) * (BAR_BOT - BAR_TOP); };
+      cSvg(svg, 'text', { x: 0, y: BAR_TOP - 12, 'class': 'c-halo' }, 'Lots each day');
+      const barW = Math.min(24, Math.max(3, band - 2));
+      const bars = known.map(function (p) {
+        if (!p.dayPoints) return null;
+        const y1 = p.dayPoints > 0 ? Math.min(by(p.dayPoints), by(0) - 2) : Math.max(by(p.dayPoints), by(0) + 2);
+        return cSvg(svg, 'path', { d: cBarPath(x(p.day) - barW / 2, barW, by(0), y1), 'class': 'c-bar' + (p.dayPoints < 0 ? ' c-minus' : '') });
+      });
+      hLine(by(0), 'c-zero');
+      [0, bHi, bLo].forEach(function (v, i) {
+        if (i && Math.abs(by(v) - by(0)) < 15) return;
+        cSvg(svg, 'text', { x: L - 6, y: by(v) + 4, 'text-anchor': 'end' }, cAxis(v));
+      });
+
+      cDayTicks(count, today, band).forEach(function (d) {
+        const isToday = d === today;
+        cSvg(svg, 'text', { x: isToday ? Math.min(x(d), width - 18) : x(d), y: BAR_BOT + 20, 'text-anchor': 'middle', 'class': isToday ? 'c-now' : 'c-tick' }, isToday ? 'Today' : String(d));
+      });
+
+      marks = {
+        x: x, y: y, bars: bars,
+        cross: cross,
+        dot: cSvg(svg, 'circle', { r: 5, 'class': 'c-dot' })
+      };
+      select(sel);
+    }
+
+    function select(i) {
+      if (marks.bars[sel]) marks.bars[sel].classList.remove('c-on');
+      sel = i;
+      if (marks.bars[i]) marks.bars[i].classList.add('c-on');
+      const p = known[i], cx = marks.x(p.day);
+      const parts = [cDate(p.date), (p.dayPoints > 0 ? '+' : '') + cLots(p.dayPoints) + ' lots', 'Total ' + cLots(p.totalPoints)];
+      tip.textContent = '';
+      parts.forEach(function (t, k) { tip.appendChild(mk(k === 1 ? 'strong' : 'span', '', t)); });
+      plot.setAttribute('aria-valuenow', p.day);
+      plot.setAttribute('aria-valuetext', parts.join(', '));
+      marks.cross.setAttribute('x1', cx);
+      marks.cross.setAttribute('x2', cx);
+      marks.dot.setAttribute('cx', cx);
+      marks.dot.setAttribute('cy', marks.y(p.totalPoints));
+      tip.style.left = Math.max(0, Math.min(width - tip.offsetWidth, cx - tip.offsetWidth / 2)) + 'px';
+    }
+
+    function pick(e) {
+      if (!marks) return;
+      const px = e.clientX - plot.getBoundingClientRect().left;
+      let near = 0;
+      known.forEach(function (p, i) {
+        if (Math.abs(marks.x(p.day) - px) < Math.abs(marks.x(known[near].day) - px)) near = i;
+      });
+      if (near !== sel) select(near);
+    }
+    plot.addEventListener('pointerdown', pick);
+    plot.addEventListener('pointermove', pick);
+    plot.addEventListener('pointerleave', function (e) { if (marks && e.pointerType === 'mouse') select(known.length - 1); });
+    plot.addEventListener('keydown', function (e) {
+      const to = { ArrowLeft: sel - 1, ArrowDown: sel - 1, ArrowRight: sel + 1, ArrowUp: sel + 1, Home: 0, End: known.length - 1 }[e.key];
+      if (to === undefined || !marks) return;
+      e.preventDefault();
+      if (known[to]) select(to);
+    });
+
+    // Also makes the first draw: the card has no width until the caller puts it on the page.
+    const ro = new ResizeObserver(function () {
+      if (!plot.isConnected) { ro.disconnect(); return; }
+      requestAnimationFrame(function () { // drawing can change the card height, which must not happen inside the observer
+        const w = Math.floor(plot.clientWidth), first = !width;
+        if (!w || w === width) return;
+        width = w;
+        draw();
+        // Labels are placed by measured width, so place them again once the web font is in
+        if (first) document.fonts.ready.then(function () { if (plot.isConnected) draw(); });
+      });
+    });
+    ro.observe(plot);
+  }
+
+  // Which week column carries which month name: the column holding the 1st, plus the first column when there is room.
+  function cMonthCols(days) {
+    const cols = [];
+    days.forEach(function (d, i) {
+      if (d.status !== 'future' && Number(d.date.slice(8)) === 1) cols.push({ col: Math.floor(i / 7), name: C_MONTHS[Number(d.date.slice(5, 7)) - 1] });
+    });
+    if (!cols.length || cols[0].col > 1) cols.unshift({ col: 0, name: C_MONTHS[Number(days[0].date.slice(5, 7)) - 1] });
+    return cols;
+  }
+
+  // Arrow keys move by day (up, down) or week (left, right) and stay on days that have happened.
+  function cMove(i, key, last) {
+    const to = { ArrowUp: i - 1, ArrowDown: i + 1, ArrowLeft: i - 7, ArrowRight: i + 7, Home: 0, End: last }[key];
+    return to === undefined || to < 0 || to > last ? i : to;
+  }
+
+  function renderConsistencyGrid(container, days, daysTraded, currentStreak) {
+    container.textContent = '';
+    const card = mk('div', 'card');
+    card.appendChild(mk('h2', 'section-title', 'Consistency'));
+    container.appendChild(card);
+    if (!days || !days.length) {
+      card.appendChild(mk('p', 'state-box', 'Your 12-week record starts with your first traded lots.'));
+      return;
+    }
+
+    const NAMES = { traded: 'Traded', none: 'No lots' };
+    const counts = { traded: 0, none: 0 };
+    let last = 0;
+    days.forEach(function (d, i) { if (d.status !== 'future') { counts[d.status]++; last = i; } });
+    const say = function (i) {
+      return (i === last ? 'Today, ' : '') + C_WEEKDAYS[i % 7] + ' ' + cDate(days[i].date) + ': ' + NAMES[days[i].status];
+    };
+
+    const wrap = mk('div', 'c-consist');
+    const stats = mk('div', 'c-stats');
+    const month = Number(daysTraded) || 0, streak = Number(currentStreak) || 0;
+    [['Traded this month', month, month === 1 ? ' day' : ' days'], ['Current streak', streak, streak === 1 ? ' day' : ' days']].forEach(function (s) {
+      const box = mk('div');
+      box.appendChild(mk('span', 'desk-metric-label', s[0]));
+      countUp(box.appendChild(mk('span', 'desk-metric-val num')), s[1], s[2]);
+      stats.appendChild(box);
+    });
+    wrap.appendChild(stats);
+
+    const board = mk('div', 'c-board');
+    const grid = mk('div', 'c-cal');
+    grid.setAttribute('role', 'grid');
+    grid.setAttribute('aria-label', 'Last 12 weeks: ' + counts.traded + ' days traded, ' +
+      counts.none + ' days with no lots. Use the arrow keys to read each day.');
+    cMonthCols(days).forEach(function (m) {
+      const n = mk('span', 'c-month', m.name);
+      n.style.gridColumn = String(m.col + 2);
+      n.setAttribute('aria-hidden', 'true');
+      grid.appendChild(n);
+    });
+    const cells = [];
+    C_WEEKDAYS.forEach(function (name, dow) {
+      const row = mk('div', 'c-row');
+      row.setAttribute('role', 'row');
+      const wd = mk('span', 'c-wd', name[0]);
+      wd.style.gridArea = (dow + 2) + ' / 1';
+      wd.setAttribute('role', 'rowheader');
+      wd.setAttribute('aria-label', name);
+      wd.appendChild(mk('span', 'c-rest', name.slice(1)));
+      row.appendChild(wd);
+      for (let i = dow; i < days.length; i += 7) {
+        const c = mk('div', 'c-cell c-' + days[i].status + (i === last ? ' c-today' : ''));
+        c.setAttribute('role', 'gridcell');
+        c.style.gridArea = (dow + 2) + ' / ' + (Math.floor(i / 7) + 2);
+        if (i <= last) {
+          c.dataset.i = i;
+          c.tabIndex = i === last ? 0 : -1;
+          c.setAttribute('aria-label', say(i));
+        } else {
+          c.setAttribute('aria-label', cDate(days[i].date) + ': not yet');
+          c.setAttribute('aria-disabled', 'true');
+        }
+        cells[i] = c;
+        row.appendChild(c);
+      }
+      grid.appendChild(row);
+    });
+    board.appendChild(grid);
+    const read = board.appendChild(mk('p', 'c-read num'));
+
+    let on = last;
+    function show(i) {
+      cells[on].classList.remove('c-on');
+      on = i;
+      cells[i].classList.add('c-on');
+      setText(read, say(i));
+    }
+    function fromEvent(e, fn) {
+      const c = e.target.closest('[data-i]');
+      if (c) fn(Number(c.dataset.i));
+    }
+    function rove(i) {
+      cells.forEach(function (c, k) { if (k <= last) c.tabIndex = k === i ? 0 : -1; });
+      show(i);
+    }
+    grid.addEventListener('pointerover', function (e) { fromEvent(e, show); });
+    grid.addEventListener('click', function (e) { fromEvent(e, rove); });
+    grid.addEventListener('focusin', function (e) { fromEvent(e, rove); });
+    grid.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') show(last); });
+    grid.addEventListener('keydown', function (e) {
+      if (!/^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key)) return;
+      e.preventDefault();
+      fromEvent(e, function (i) { cells[cMove(i, e.key, last)].focus(); });
+    });
+    show(last);
+
+    const legend = mk('div', 'c-legend num');
+    Object.keys(NAMES).forEach(function (k) {
+      const item = mk('span');
+      const box = item.appendChild(mk('i', 'c-cell c-' + k));
+      box.setAttribute('aria-hidden', 'true');
+      item.appendChild(document.createTextNode(NAMES[k] + ': ' + counts[k]));
       legend.appendChild(item);
     });
-    wrap.appendChild(legend);
-    container.appendChild(wrap);
+    board.appendChild(legend);
+    wrap.appendChild(board);
+    card.appendChild(wrap);
   }
 </script>
