@@ -7,7 +7,7 @@ PREVIEW = 'file:///' + os.path.join(OUT_DIR, 'index.html').replace('\\', '/')
 
 WIDTHS = [(360, 800), (768, 1024), (1440, 900)]
 SIDEBAR_FROM = 900  # below this the bottom bar and its More sheet are shown instead
-TAB_COUNT = {'member': 7, 'admin': 10}
+TAB_COUNT = {'member': 5, 'admin': 10}
 
 
 def check_role(browser, role, w, h, query=''):
@@ -47,9 +47,10 @@ def check_role(browser, role, w, h, query=''):
     if wide:
         tabs = [('#sidebar-nav button', i) for i in range(page.locator('#sidebar-nav button').count())]
     else:
-        primary = page.locator('#bottom-nav button').count() - 1  # the last one is More
+        more = page.locator('#more-sheet button').count()
+        primary = page.locator('#bottom-nav button').count() - (1 if more else 0)  # the last one is More
         tabs = [('#bottom-nav button', i) for i in range(primary)]
-        tabs += [('#more-sheet button', i) for i in range(page.locator('#more-sheet button').count())]
+        tabs += [('#more-sheet button', i) for i in range(more)]
     assert len(tabs) == TAB_COUNT[role], f'Expected {TAB_COUNT[role]} tabs, found {len(tabs)}, {where}'
 
     for sel, i in tabs:

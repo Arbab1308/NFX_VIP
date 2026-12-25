@@ -378,7 +378,6 @@
 
       main.appendChild(admMetrics([
         ['Active and verified', d.activeMembers],
-        ['Journals today', d.todayJournals],
         ['Emails left today', d.emailQuotaLeft],
         ['Failed emails, all time', d.emailSendFailures]
       ]));
@@ -751,9 +750,7 @@
 
   const ADM_KINDS = {
     announcement: ['Announcements', 'announcement'],
-    bonus: ['Bonuses', 'bonus'],
-    lesson: ['Lessons', 'lesson'],
-    session: ['Live sessions', 'live session']
+    bonus: ['Bonuses', 'bonus']
   };
 
   function loadAdminContent(main) {
@@ -805,9 +802,7 @@
     const meta = mk('div', 'meta-line');
     meta.appendChild(c.published ? admBadge('Published', '', 'check') : admBadge('Draft', 'quiet'));
     if (c.pinned) meta.appendChild(admBadge('Pinned', 'quiet'));
-    if (kind === 'session') {
-      meta.appendChild(mk('span', 'num', c.startsAt ? admDate(c.startsAt) + (c.endsAt ? ' to ' + admDate(c.endsAt) : '') + ' IST' : 'No time set'));
-    } else if (c.createdAt) meta.appendChild(mk('span', 'num', 'Created ' + admDate(String(c.createdAt).slice(0, 10))));
+    if (c.createdAt) meta.appendChild(mk('span', 'num', 'Created ' + admDate(String(c.createdAt).slice(0, 10))));
     info.appendChild(meta);
     if (c.body) info.appendChild(mk('p', 'a-clip', c.body));
     item.appendChild(info);
@@ -843,63 +838,46 @@
     const fL = addField(form, 'cf-link', 'Link (optional)', v.link, 'https://');
     fL.type = 'url';
 
-    let fS = null, fE = null, fC = null;
-    if (kind === 'session') {
-      const grid = mk('div', 'form-grid');
-      fS = addField(grid, 'cf-start', 'Starts at (IST)', String(v.startsAt || '').slice(0, 16)); fS.type = 'datetime-local';
-      fE = addField(grid, 'cf-end', 'Ends at (IST)', String(v.endsAt || '').slice(0, 16)); fE.type = 'datetime-local';
-      form.appendChild(grid);
-      fC = addField(form, 'cf-code', 'Attendance code', '');
-      fC.autocomplete = 'off';
-      const field = fC.parentNode, find = mk('div', 'a-find');
-      find.appendChild(fC);
-      find.appendChild(admBtn('Generate', '', function () { fC.value = String(Math.floor(100000 + Math.random() * 900000)); }));
-      field.appendChild(find);
-      admHint(fC, 'Note the code down: it cannot be shown again after saving.' + (item ? ' Leave blank to keep the current code.' : ''));
-    }
-
-    let imageId = v.imageId || '', uploading = false, saving = false, imgInp = null;
-    if (kind === 'announcement' || kind === 'bonus') {
-      imgInp = addField(form, 'cf-img', 'Image (JPG, PNG or WebP, up to 2 MB, optional)');
-      imgInp.type = 'file';
-      imgInp.accept = 'image/jpeg,image/png,image/webp';
-      const imgStatus = admHint(imgInp, imageId ? 'Image attached. Choose a file to replace it.' : '');
-      imgStatus.setAttribute('role', 'status');
-      let thumb = null;
-      const showThumb = function (url) {
-        if (thumb) thumb.remove();
-        thumb = admThumb(url);
-        imgInp.parentNode.appendChild(thumb);
-      };
-      if (/^https:/.test(v.imageUrl || '')) showThumb(v.imageUrl);
-      imgInp.onchange = function () {
-        const file = imgInp.files[0];
-        if (!file) return;
-        const fail = function (msg) {
-          uploading = false;
-          imgInp.value = '';
-          imgStatus.textContent = msg + (imageId ? ' The current image is kept.' : '');
-          sync();
-        };
-        if (['image/jpeg', 'image/png', 'image/webp'].indexOf(file.type) === -1) { fail('Not uploaded: use a JPG, PNG or WebP image.'); return; }
-        if (file.size > 2 * 1024 * 1024) { fail('Not uploaded: the image is larger than 2 MB.'); return; }
-        uploading = true;
-        imgStatus.textContent = 'Uploading image...';
+    let imageId = v.imageId || '', uploading = false, saving = false;
+    const imgInp = addField(form, 'cf-img', 'Image (JPG, PNG or WebP, up to 2 MB, optional)');
+    imgInp.type = 'file';
+    imgInp.accept = 'image/jpeg,image/png,image/webp';
+    const imgStatus = admHint(imgInp, imageId ? 'Image attached. Choose a file to replace it.' : '');
+    imgStatus.setAttribute('role', 'status');
+    let thumb = null;
+    const showThumb = function (url) {
+      if (thumb) thumb.remove();
+      thumb = admThumb(url);
+      imgInp.parentNode.appendChild(thumb);
+    };
+    if (/^https:/.test(v.imageUrl || '')) showThumb(v.imageUrl);
+    imgInp.onchange = function () {
+      const file = imgInp.files[0];
+      if (!file) return;
+      const fail = function (msg) {
+        uploading = false;
+        imgInp.value = '';
+        imgStatus.textContent = msg + (imageId ? ' The current image is kept.' : '');
         sync();
-        const r = new FileReader();
-        r.onerror = function () { fail('Could not read this image.'); };
-        r.onload = function () {
-          callApi('adminUploadImage', [App.token, String(r.result).split(',')[1], file.type], function (res) {
-            uploading = false;
-            imageId = res.fileId;
-            imgStatus.textContent = 'Image uploaded. Save to use it.';
-            showThumb(r.result);
-            sync();
-          }, function (err) { fail('Upload failed: ' + err.message); });
-        };
-        r.readAsDataURL(file);
       };
-    }
+      if (['image/jpeg', 'image/png', 'image/webp'].indexOf(file.type) === -1) { fail('Not uploaded: use a JPG, PNG or WebP image.'); return; }
+      if (file.size > 2 * 1024 * 1024) { fail('Not uploaded: the image is larger than 2 MB.'); return; }
+      uploading = true;
+      imgStatus.textContent = 'Uploading image...';
+      sync();
+      const r = new FileReader();
+      r.onerror = function () { fail('Could not read this image.'); };
+      r.onload = function () {
+        callApi('adminUploadImage', [App.token, String(r.result).split(',')[1], file.type], function (res) {
+          uploading = false;
+          imageId = res.fileId;
+          imgStatus.textContent = 'Image uploaded. Save to use it.';
+          showThumb(r.result);
+          sync();
+        }, function (err) { fail('Upload failed: ' + err.message); });
+      };
+      r.readAsDataURL(file);
+    };
     const pin = admCheck(form, 'cf-pin', 'Pin to the top', v.pinned);
     const errEl = admError();
     form.appendChild(errEl);
@@ -911,21 +889,18 @@
 
     function sync() {
       mainB.disabled = draftB.disabled = uploading || saving;
-      if (imgInp) imgInp.disabled = uploading || saving;
+      imgInp.disabled = uploading || saving;
     }
     function submit(pub) {
       errEl.textContent = '';
       if (!fT.value.trim()) { errEl.textContent = 'Enter a title.'; fT.focus(); return; }
-      if (fS && (!fS.value || !fE.value)) { errEl.textContent = 'Enter the start and end time.'; (fS.value ? fE : fS).focus(); return; }
-      if (fS && fE.value <= fS.value) { errEl.textContent = 'The end time must be after the start time.'; fE.focus(); return; }
       const btn = pub ? mainB : draftB, idle = btn.textContent;
       saving = true;
       btn.textContent = 'Saving...';
       sync();
       callApi('adminSaveContent', [App.token, {
         id: v.id || '', kind: kind, title: fT.value, body: fB.value, link: fL.value,
-        imageId: imageId, startsAt: fS ? fS.value : '', endsAt: fE ? fE.value : '', attendanceCode: fC ? fC.value : '',
-        pinned: pin.checked, published: pub
+        imageId: imageId, pinned: pin.checked, published: pub
       }], function () {
         showToast(pub ? (live ? 'Changes saved.' : 'Published.') : (live ? 'Saved and unpublished.' : 'Draft saved.'));
         f.close();

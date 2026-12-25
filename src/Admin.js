@@ -5,8 +5,6 @@ function adminOverview(token) {
   const members = readTab_('Members');
   const activeMembers = members.filter(function (m) { return m.status === 'active' && toBool_(m.verified); }).length;
   const pendingClaims = readTab_('Claims').filter(function (c) { return c.status === 'pending'; }).length;
-  const today = istDate_();
-  const todayJournals = readTab_('Journal').filter(function (j) { return String(j.local_date) === today; }).length;
   const emailQuotaLeft = MailApp.getRemainingDailyQuota();
   const emailSendFailures = readTab_('AuditLog').filter(function (a) {
     return a.action === 'EMAIL_SEND_FAILED';
@@ -37,7 +35,6 @@ function adminOverview(token) {
   return ok_({
     activeMembers: activeMembers,
     pendingClaims: pendingClaims,
-    todayJournals: todayJournals,
     emailQuotaLeft: emailQuotaLeft,
     emailSendFailures: emailSendFailures,
     lastVerificationAt: lastUpload,
@@ -165,46 +162,27 @@ function adminListContent(token, kind) {
   }).map(function (c) {
     return {
       id: c.id, kind: c.kind, title: c.title, body: c.body, link: c.link,
-      imageId: c.image_id, imageUrl: driveImageUrl_(c.image_id), startsAt: c.starts_at, endsAt: c.ends_at,
+      imageId: c.image_id, imageUrl: driveImageUrl_(c.image_id),
       published: toBool_(c.published), pinned: toBool_(c.pinned), createdAt: c.created_at
     };
   });
   return ok_({ items: items });
 }
 
-// Returns the time as IST ISO, '' when blank, or null when it is not a valid time. No offset means IST.
-function normalizeTime_(v) {
-  let s = String(v || '').trim();
-  if (!s) return '';
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)) s += ':00+05:30';
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(s)) return null;
-  const ms = Date.parse(s);
-  return isRealDate_(s.slice(0, 10)) && !isNaN(ms) ? istNow_(new Date(ms)) : null;
-}
-
 function adminSaveContent(token, item) {
   const auth = requireSession_(token, ['admin']);
   if (auth.error) return auth.error;
-  if (!item || ['lesson', 'session', 'announcement', 'bonus'].indexOf(item.kind) === -1) {
+  if (!item || ['announcement', 'bonus'].indexOf(item.kind) === -1) {
     return err_('INVALID_KIND', 'Invalid content kind.');
   }
   const title = String(item.title || '').trim();
   if (!title) return err_('INVALID_TITLE', 'Title is required.');
   const link = String(item.link || '').trim();
   if (link && !/^https:\/\/.+/i.test(link)) return err_('INVALID_LINK', 'Link must start with https://');
-  const startsAt = normalizeTime_(item.startsAt);
-  const endsAt = normalizeTime_(item.endsAt);
-  if (startsAt === null || endsAt === null) return err_('INVALID_TIME', 'Enter a valid date and time.');
-  if (item.kind === 'session') {
-    if (!startsAt || !endsAt) return err_('INVALID_TIME', 'A live session needs a start and an end time.');
-    if (endsAt <= startsAt) return err_('INVALID_TIME', 'The session must end after it starts.');
-  }
 
   return withLock_(function () {
     const all = readTab_('Content');
     const nowIso = istNow_();
-    const pepper = prop_('OTP_PEPPER');
-    const codeHash = item.attendanceCode ? sha256_(String(item.attendanceCode).trim() + pepper) : '';
 
     if (item.id) {
       const idx = all.findIndex(function (c) { return c.id === item.id; });
@@ -213,9 +191,6 @@ function adminSaveContent(token, item) {
       all[idx].body = String(item.body || '').trim();
       all[idx].link = link;
       all[idx].image_id = String(item.imageId || '');
-      all[idx].starts_at = startsAt;
-      all[idx].ends_at = endsAt;
-      if (codeHash) all[idx].code_hash = codeHash;
       if (item.published !== undefined) all[idx].published = Boolean(item.published);
       all[idx].pinned = Boolean(item.pinned);
       all[idx].updated_at = nowIso;
@@ -227,8 +202,7 @@ function adminSaveContent(token, item) {
     const id = Utilities.getUuid();
     appendRow_('Content', {
       id: id, kind: item.kind, title: title, body: String(item.body || '').trim(),
-      link: link, image_id: String(item.imageId || ''), starts_at: startsAt,
-      ends_at: endsAt, code_hash: codeHash, published: Boolean(item.published),
+      link: link, image_id: String(item.imageId || ''), published: Boolean(item.published),
       pinned: Boolean(item.pinned), created_at: nowIso, updated_at: nowIso
     });
     audit_(auth.session.email, 'CREATE_CONTENT', id, { kind: item.kind, title: title });

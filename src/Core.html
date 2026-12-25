@@ -51,8 +51,8 @@
 
   // 24px stroke icons, keyed by tab id or purpose
   const ICONS = {
-    home: 'M4 19V9m5.3 10V5m5.4 14v-7M20 19V3', journal: 'M6 3h11a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1Zm3 5h6m-6 4h6m-6 4h3',
-    learn: 'M12 6c-2-1.6-5-2-9-2v14c4 0 7 .4 9 2 2-1.6 5-2 9-2V4c-4 0-7 .4-9 2Zm0 0v14', rewards: 'M4 11h16v9H4zM3 7h18v4H3zm9 0v13M12 7S10.500 3 8 3a2 2 0 0 0 0 4Zm0 0s1.500-4 4-4a2 2 0 0 1 0 4Z',
+    home: 'M4 19V9m5.3 10V5m5.4 14v-7M20 19V3',
+    rewards: 'M4 11h16v9H4zM3 7h18v4H3zm9 0v13M12 7S10.500 3 8 3a2 2 0 0 0 0 4Zm0 0s1.500-4 4-4a2 2 0 0 1 0 4Z',
     leaderboard: 'M8 4h8v6a4 4 0 0 1-8 0Zm0 2H4v1a4 4 0 0 0 4 4m8-5h4v1a4 4 0 0 1-4 4m-4 3v4m-4 3h8m-6 0 .5-3h3l.5 3', announcements: 'M4 10v4h3l9 5V5L7 10Zm15-1a4 4 0 0 1 0 6M8 14l1 6',
     profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-8 9a8 8 0 0 1 16 0', overview: 'M4 4h7v9H4zm9 0h7v5h-7zM4 15h7v5H4zm9-4h7v9h-7z',
     members: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7Zm-7 9a7 7 0 0 1 14 0M16 4.500a3.500 3.500 0 0 1 0 6.500m2 3a7 7 0 0 1 4 6', import: 'M12 3v12m-5-5 5 5 5-5M4 20h16',
@@ -164,6 +164,7 @@
       const t = tabs.find(function (x) { return x.id === id; });
       add(bot, 'bottom-btn', t, t.short);
     });
+    if (primaryIds.length === tabs.length) return;
     const more = add(bot, 'bottom-btn', { id: 'more', label: 'More' });
     more.setAttribute('aria-controls', 'more-sheet');
     more.setAttribute('aria-expanded', 'false');

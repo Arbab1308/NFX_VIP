@@ -4,7 +4,6 @@
   .m-stack { display: grid; gap: var(--s-5); }
   .m-stack > *, .m-cards > * { min-width: 0; }
   .m-cards { display: grid; gap: var(--s-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; }
-  .m-form { max-width: 760px; }
 
   /* Progress bar: pressed groove, solid fill */
   .m-bar { height: 12px; border-radius: 999px; box-shadow: var(--dn); overflow: hidden; }
@@ -13,7 +12,6 @@
   .night .m-bar i { background: var(--night-text); }
   .night .m-bar.m-time i { background: repeating-linear-gradient(115deg, var(--night-hi) 0 6px, var(--wine-l) 6px 9px); }
   @keyframes m-fill-x { from { transform: scaleX(0); } }
-  @keyframes m-fill-y { from { transform: scaleY(0); } }
 
   /* This month hero */
   .m-hero { display: grid; gap: var(--s-8); padding: clamp(20px, 4vw, 44px); border-radius: var(--r-card); box-shadow: var(--up); }
@@ -30,22 +28,18 @@
   .m-facts dd { margin: 0; font: 600 28px/1.15 var(--serif); }
   .m-hero .actions-row { margin-top: var(--s-6); }
 
-  /* Reward climb: dots sit at true scale, labels are placed by mClimb so they never overlap */
-  .m-climb { position: relative; min-height: 340px; }
-  .m-rail { position: absolute; top: 10px; bottom: 10px; left: 4px; width: 12px; border-radius: 999px; background: rgba(251, 239, 240, .18); box-shadow: inset 0 2px 4px rgba(0, 0, 0, .35); display: flex; align-items: flex-end; }
-  .m-rail i { display: block; width: 100%; border-radius: inherit; background: var(--night-text); transform-origin: bottom; animation: m-fill-y 1100ms var(--ease); }
-  .m-leads { position: absolute; left: 20px; top: 0; width: 28px; }
-  .m-leads line { stroke: var(--night-hi); stroke-width: 1.5; opacity: .7; }
-  .m-dot { position: absolute; left: 0; width: 20px; height: 20px; margin-top: -10px; border-radius: 50%; border: 3px solid var(--night-hi); background: var(--wine-d); }
+  /* Reward track: one step per reward, each bar fills from the reward before it. Narrow screens scroll sideways. */
+  .m-stops { position: relative; list-style: none; margin: 0; padding: 6px 6px var(--s-2) 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(156px, 1fr); overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--night-hi) transparent; }
+  .m-stops li { min-width: 0; text-align: right; }
+  .m-step { position: relative; display: block; height: 12px; margin: 4px 0 var(--s-4); background: rgba(251, 239, 240, .18); box-shadow: inset 0 2px 4px rgba(0, 0, 0, .35); }
+  .m-step > i { display: block; height: 100%; background: var(--night-text); transform-origin: left; animation: m-fill-x 500ms var(--ease) backwards; }
+  .m-stops li:first-child .m-step, .m-stops li:first-child .m-step > i { border-radius: 999px 0 0 999px; }
+  .m-dot { position: absolute; z-index: 1; right: 0; top: -4px; width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--night-hi); background: var(--wine-d); }
   .m-dot.m-on { border-color: var(--night-text); background: var(--wine); box-shadow: 0 0 0 3px var(--wine-d); }
   .m-dot.m-ready { background: var(--night-text); box-shadow: 0 0 0 5px rgba(240, 188, 197, .4); }
-  .m-stops { list-style: none; margin: 0; padding: 0; }
-  .m-stops li { position: absolute; left: 56px; right: 0; }
-  .m-stop-title { display: block; font-size: 15px; font-weight: 600; line-height: 1.35; }
-  .m-stops li:first-child .m-stop-title { font: 600 26px/1.1 var(--serif); }
-  .m-stop-state { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.4; color: var(--night-hi); }
-  .m-stop-state .icon { width: 16px; height: 16px; }
-  @media (min-width: 1000px) { .m-hero { grid-template-columns: 1.25fr .75fr; gap: 56px; } .m-climb { min-height: 440px; } }
+  .m-stop-title { display: block; padding-left: var(--s-4); font: 600 20px/1.2 var(--serif); overflow-wrap: anywhere; }
+  .m-stop-state { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; padding-left: var(--s-4); font-size: 14px; line-height: 1.4; color: var(--night-hi); }
+  .m-stop-state .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; }
 
   /* Rewards ladder: each step is larger and wider than the one before */
   .m-ladder { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-5); }
@@ -59,21 +53,6 @@
   .m-rung.night .m-rung-title { font-size: clamp(34px, 6vw, 60px); line-height: 1; margin-bottom: var(--s-3); }
   .m-rung.night .notice { background: rgba(251, 239, 240, .14); color: var(--night-text); }
   @media (min-width: 760px) { .m-rung { margin-right: calc((1 - var(--g)) * 30%); } }
-
-  /* Disclosure: journal entries and lesson takeaway */
-  .m-entry { border-radius: var(--r-row); box-shadow: var(--up-s); }
-  .m-entry summary, .m-finish summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); min-height: 48px; cursor: pointer; list-style: none; }
-  .m-entry summary { padding: var(--s-3) var(--s-5); border-radius: var(--r-row); }
-  .m-entry summary::-webkit-details-marker, .m-finish summary::-webkit-details-marker { display: none; }
-  .m-entry summary strong { flex: 1 1 150px; }
-  .m-entry summary > .icon, .m-finish summary > .icon { color: var(--wine); transition: transform 200ms var(--ease); }
-  .m-entry[open] summary > .icon, .m-finish[open] summary > .icon { transform: rotate(90deg); }
-  .m-entry dl { margin: 0; padding: var(--s-2) var(--s-5) var(--s-5); }
-  .m-entry dt { font-size: 14px; color: var(--mute); }
-  .m-entry dd { margin: 0 0 var(--s-3); max-width: 68ch; white-space: pre-line; }
-  .m-finish { width: 100%; }
-  .m-finish summary { font-size: 14px; font-weight: 600; color: var(--wine); }
-  .m-finish form { padding-top: var(--s-3); }
 
   /* Leaderboard */
   .m-podium { list-style: none; margin: 0 0 var(--s-6); padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); align-items: end; }
@@ -91,16 +70,14 @@
   .m-note-cell { min-width: 200px; }
   .list-row .notice { margin-top: var(--s-3); }
   /* The font shorthand resets numerals to old-style figures */
-  .m-figure, .m-figure .big-stat, .m-facts dd, .m-title, .m-rung-title, .m-stops li:first-child .m-stop-title, .m-podium .m-rank, .m-podium .m-lots { font-variant-numeric: lining-nums; }
+  .m-figure, .m-figure .big-stat, .m-facts dd, .m-title, .m-rung-title, .m-stop-title, .m-podium .m-rank, .m-podium .m-lots { font-variant-numeric: lining-nums; }
 </style>
 <script>
   const MEMBER_TABS = [
     { id: 'home', label: 'This month', short: 'Month' },
-    { id: 'journal', label: 'Journal' },
-    { id: 'learn', label: 'Learn' },
     { id: 'rewards', label: 'Rewards' },
     { id: 'leaderboard', label: 'Leaderboard' },
-    { id: 'announcements', label: 'Announcements' },
+    { id: 'announcements', label: 'Announcements', short: 'Updates' },
     { id: 'profile', label: 'Profile' }
   ];
 
@@ -112,7 +89,7 @@
   };
 
   function renderMemberNav(activeId) {
-    renderNav(MEMBER_TABS, activeId, ['home', 'journal', 'learn', 'rewards'], openMemberTab);
+    renderNav(MEMBER_TABS, activeId, MEMBER_TABS.map(function (t) { return t.id; }), openMemberTab);
   }
 
   function openMemberTab(tabId) {
@@ -120,8 +97,6 @@
     renderMemberNav(tabId);
     const main = freshMain();
     if (tabId === 'home') loadHome(main);
-    else if (tabId === 'journal') loadJournal(main);
-    else if (tabId === 'learn') loadLearn(main);
     else if (tabId === 'rewards') loadRewards(main);
     else if (tabId === 'leaderboard') loadLeaderboard(main);
     else if (tabId === 'announcements') loadAnnouncements(main);
@@ -144,20 +119,6 @@
   }
   function mMonth(monthKey) { return mDate(String(monthKey || '').slice(0, 7) + '-01', { day: undefined }); }
   function mToday() { return new Date(Date.now() + 19800000).toISOString().slice(0, 10); } // IST is UTC+5:30
-
-  function mSessionTime(startsAt, endsAt) {
-    const parse = function (v) {
-      const s = String(v || '');
-      return new Date(/(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : s + '+05:30');
-    };
-    const a = parse(startsAt), b = parse(endsAt);
-    if (isNaN(a)) return startsAt ? String(startsAt) : 'Time to be announced';
-    const day = function (d) { return d.toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }); };
-    const time = function (d) { return d.toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }); };
-    let out = day(a) + ', ' + time(a);
-    if (!isNaN(b)) out += ' to ' + (day(b) === day(a) ? '' : day(b) + ', ') + time(b);
-    return out + ' IST';
-  }
 
   // The reward clock for one month
   function mClock(monthKey, daysLeft) {
@@ -243,28 +204,6 @@
     return b;
   }
 
-  // Textarea with a live character count. problem() returns [message, input] when it is too short.
-  function mTextField(parent, id, labelText, min) {
-    const wrap = mk('div', 'field');
-    const label = mk('label', '', labelText); label.setAttribute('for', id);
-    const input = mk('textarea'); input.id = id; input.maxLength = 500;
-    const count = mk('span', 'field-hint num'); count.id = id + '-count';
-    input.setAttribute('aria-describedby', count.id);
-    input.oninput = function () {
-      const n = input.value.trim().length;
-      count.textContent = (!n ? 'At least ' + min + ' characters. ' : (n < min ? (min - n) + ' more needed. ' : '')) + n + ' / 500';
-    };
-    input.oninput();
-    wrap.appendChild(label); wrap.appendChild(input); wrap.appendChild(count);
-    parent.appendChild(wrap);
-    return {
-      input: input, label: label,
-      problem: function () {
-        return input.value.trim().length < min ? ['"' + label.textContent + '" needs at least ' + min + ' characters.', input] : null;
-      }
-    };
-  }
-
   // Error line, submit button and the server call for a form. o: { label, busy, check, fn, args, done }
   function mSubmit(form, o) {
     const err = mk('div', 'field-error'); err.setAttribute('role', 'alert');
@@ -304,79 +243,36 @@
 
   /* ---- This month ---- */
 
-  // Every reward on one vertical track at true scale, biggest at the top
-  function mClimb(parent, points, milestones, monthName) {
-    const stops = milestones.slice().sort(function (a, b) { return b.pointsRequired - a.pointsRequired; });
-    const max = Math.max(1, points, stops[0].pointsRequired);
-    const box = mk('div', 'm-climb');
-    const rail = mk('div', 'm-rail');
-    rail.setAttribute('role', 'progressbar');
-    rail.setAttribute('aria-label', 'Lots in ' + monthName);
-    rail.setAttribute('aria-valuemin', '0');
-    rail.setAttribute('aria-valuemax', String(max));
-    rail.setAttribute('aria-valuenow', String(points));
-    rail.setAttribute('aria-valuetext', points + ' lots. The biggest reward needs ' + stops[0].pointsRequired + ' lots.');
-    const fill = mk('i');
-    fill.style.height = (points / max * 100) + '%';
-    rail.appendChild(fill);
-    box.appendChild(rail);
-
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('class', 'm-leads');
-    svg.setAttribute('aria-hidden', 'true');
-    box.appendChild(svg);
+  // Every reward on one horizontal track, smallest first
+  function mClimb(parent, points, milestones) {
+    const stops = milestones.slice().sort(function (a, b) { return a.pointsRequired - b.pointsRequired; });
     const list = mk('ol', 'm-stops');
-    list.setAttribute('aria-label', 'Rewards, biggest first');
-    const parts = stops.map(function (m) {
+    list.setAttribute('aria-label', 'Rewards, smallest first');
+    let prev = 0;
+    stops.forEach(function (m, i) {
       const st = MEMBER_STATES[m.state] || [String(m.state)];
-      const dot = mk('span', 'm-dot' + (m.state === 'ready' ? ' m-ready' : (mUnreached(m) ? '' : ' m-on')));
-      const lead = document.createElementNS(ns, 'line');
       const li = mk('li');
+      const step = mk('span', 'm-step');
+      step.setAttribute('aria-hidden', 'true');
+      const fill = mk('i');
+      const pct = points >= m.pointsRequired ? 100 : (points - prev) / (m.pointsRequired - prev) * 100;
+      fill.style.width = Math.max(0, pct) + '%';
+      fill.style.animationDelay = i * 250 + 'ms';
+      step.appendChild(fill);
+      step.appendChild(mk('span', 'm-dot' + (m.state === 'ready' ? ' m-ready' : (mUnreached(m) ? '' : ' m-on'))));
+      li.appendChild(step);
       li.appendChild(mk('span', 'm-stop-title', m.title));
       const line = mk('span', 'm-stop-state num');
       if (st[1]) line.appendChild(icon(st[1]));
       line.appendChild(mk('span', '', m.pointsRequired + ' lots, ' + (mUnreached(m) ? m.remaining + ' to go' : st[0].toLowerCase())));
       li.appendChild(line);
-      box.appendChild(dot); svg.appendChild(lead); list.appendChild(li);
-      return { li: li, dot: dot, lead: lead, at: m.pointsRequired / max };
+      list.appendChild(li);
+      prev = m.pointsRequired;
     });
-    box.appendChild(list);
-    parent.appendChild(box);
-
-    function place() {
-      const gap = 14;
-      const hs = parts.map(function (p) { return p.li.offsetHeight; });
-      const H = Math.max(window.innerWidth >= 1000 ? 440 : 340, hs.reduce(function (s, h) { return s + h + gap; }, 0));
-      const ys = parts.map(function (p) { return 10 + (H - 20) * (1 - p.at); });
-      let edge = 0;
-      const tops = ys.map(function (y, i) {
-        const t = Math.max(edge, y - hs[i] / 2);
-        edge = t + hs[i] + gap;
-        return t;
-      });
-      edge = H;
-      for (let i = tops.length - 1; i >= 0; i--) {
-        tops[i] = Math.min(tops[i], edge - hs[i]);
-        edge = tops[i] - gap;
-      }
-      box.style.height = H + 'px';
-      svg.setAttribute('height', H);
-      parts.forEach(function (p, i) {
-        p.li.style.top = tops[i] + 'px';
-        p.dot.style.top = ys[i] + 'px';
-        p.lead.setAttribute('x1', 2); p.lead.setAttribute('y1', ys[i]);
-        p.lead.setAttribute('x2', 28); p.lead.setAttribute('y2', tops[i] + hs[i] / 2);
-      });
-    }
-    place();
-    let width = box.offsetWidth;
-    const ro = new ResizeObserver(function () {
-      if (!box.isConnected) { ro.disconnect(); return; }
-      if (box.offsetWidth !== width) { width = box.offsetWidth; place(); }
-    });
-    ro.observe(box);
-    if (document.fonts) document.fonts.ready.then(place);
+    parent.appendChild(list);
+    // Where the track scrolls, start with the next reward in view
+    const next = list.children[stops.findIndex(mUnreached)] || list.lastChild;
+    list.scrollLeft = next.offsetLeft + next.offsetWidth + 6 - list.clientWidth;
   }
 
   function mRaceRow(parent, name, value, pct, cls) {
@@ -445,15 +341,14 @@
     if (next) left.appendChild(mk('p', 'field-hint', 'Rewards you have not reached by ' + mDate(clock.lastDay) + ' start again from 0 lots.'));
 
     const acts = mk('div', 'actions-row');
-    acts.appendChild(mButton(d.todayJournalDone ? "View today's entry" : "Write today's journal", 'btn-primary', function () { openMemberTab('journal'); }));
-    if (ready.length) acts.appendChild(mButton(ready.length === 1 ? 'Claim 1 reward' : 'Claim ' + ready.length + ' rewards', '', function () { openMemberTab('rewards'); }));
+    if (ready.length) acts.appendChild(mButton(ready.length === 1 ? 'Claim 1 reward' : 'Claim ' + ready.length + ' rewards', 'btn-primary', function () { openMemberTab('rewards'); }));
     const ref = mk('button', 'btn', 'Refresh');
     ref.type = 'button';
     ref.onclick = function () { setBusy(ref, true, 'Refreshing...', 'Refresh'); refresh(); };
     acts.appendChild(ref);
     left.appendChild(acts);
 
-    if (milestones.length) mClimb(hero, points, milestones, d.monthName);
+    if (milestones.length) mClimb(hero, points, milestones);
   }
 
   function mOnboarding(main, me, onSaved) {
@@ -487,7 +382,7 @@
       if (me.needsProfileSetup) mOnboarding(main, me, reload);
 
       renderMonthChart(mSection(main), d.series || [], milestones, function (m) { confirmClaim(d.monthKey, m, reload); });
-      renderConsistencyGrid(mSection(main), d.consistencyDays || [], d.consistencyPct || 0, d.currentStreak || 0);
+      renderConsistencyGrid(mSection(main), d.consistencyDays || [], d.daysTraded || 0, d.currentStreak || 0);
 
       if (milestones.length) {
         const list = mk('div', 'list-stack');
@@ -607,253 +502,6 @@
     };
     dlg.showModal();
     el('claim-cancel').focus();
-  }
-
-  /* ---- Journal ---- */
-
-  function mEntry(e, today) {
-    const det = mk('details', 'm-entry');
-    det.open = e.localDate === today;
-    const sum = mk('summary');
-    sum.appendChild(icon('next'));
-    sum.appendChild(mk('strong', 'num', (e.localDate === today ? 'Today, ' : '') + mDate(e.localDate, { weekday: 'short', month: 'short', year: undefined })));
-    sum.appendChild(mBadge(e.traded ? 'Traded' : 'No trade', '', e.traded ? '' : 'quiet'));
-    sum.appendChild(mBadge(e.followedPlan ? 'Followed plan' : 'Broke plan', e.followedPlan ? 'check' : 'alert'));
-    det.appendChild(sum);
-    const dl = mk('dl');
-    const item = function (k, v) {
-      if (v == null || v === '') return;
-      dl.appendChild(mk('dt', '', k)); dl.appendChild(mk('dd', '', v));
-    };
-    item(e.traded ? 'Setup' : 'Why you stayed out', e.setupOrReason);
-    if (e.traded && e.riskPercent != null && e.riskPercent !== '') item('Risk', e.riskPercent + '%');
-    item('One thing you learned', e.learned);
-    det.appendChild(dl);
-    return det;
-  }
-
-  function mReviewForm(onSaved, onCancel) {
-    const form = mk('form', 'card m-form');
-    form.appendChild(mk('h2', 'section-title', 'Weekly review'));
-    const well = mTextField(form, 'rev-well', 'What went well', 20);
-    const improve = mTextField(form, 'rev-imp', 'What to improve', 20);
-    const row = mSubmit(form, {
-      label: 'Save review', busy: 'Saving...', fn: 'submitReview',
-      check: function () { return well.problem() || improve.problem(); },
-      args: function () { return [{ wentWell: well.input.value, toImprove: improve.input.value }]; },
-      done: onSaved
-    });
-    row.appendChild(mButton('Cancel', '', onCancel));
-    return form;
-  }
-
-  function mJournalForm(onSaved) {
-    const form = mk('form', 'card m-form');
-    let traded = true;
-    let followed = true;
-    const choice = function (label, onPick) {
-      const f = mk('div', 'field');
-      f.appendChild(mk('span', 'field-label', label));
-      const seg = mk('div');
-      seg.appendChild(segmented(label, [[true, 'Yes'], [false, 'No']], true, onPick));
-      f.appendChild(seg);
-      form.appendChild(f);
-    };
-    choice('Did you trade today?', function (v) {
-      traded = v;
-      setup.label.textContent = v ? 'Your setup' : 'Why you stayed out';
-      risk.parentNode.classList.toggle('hidden', !v);
-    });
-    const setup = mTextField(form, 'j-setup', 'Your setup', 20);
-    const risk = addField(form, 'j-risk', 'Risk percent (0 to 100)');
-    risk.type = 'number'; risk.step = '0.1'; risk.min = '0'; risk.max = '100'; risk.inputMode = 'decimal';
-    choice('Did you follow your plan?', function (v) { followed = v; });
-    const learned = mTextField(form, 'j-learned', 'One thing you learned', 20);
-    mSubmit(form, {
-      label: 'Save journal', busy: 'Saving...', fn: 'submitJournal',
-      check: function () {
-        const short = setup.problem();
-        if (short) return short;
-        if (traded && (risk.value === '' || Number(risk.value) < 0 || Number(risk.value) > 100)) return ['Enter your risk percent, from 0 to 100.', risk];
-        return learned.problem();
-      },
-      args: function () {
-        return [{ traded: traded, setupOrReason: setup.input.value, riskPercent: risk.value, followedPlan: followed, learned: learned.input.value }];
-      },
-      done: onSaved
-    });
-    return form;
-  }
-
-  function loadJournal(main) {
-    callApi('getJournal', [App.token, ''], function (first) {
-      const today = String(first.today || mToday());
-      const thisMonth = today.slice(0, 7);
-      main.textContent = '';
-      const head = mHead(main, 'Journal');
-      const reviewDone = function () { return mBadge('Weekly review done', 'check'); };
-
-      if (first.weekReviewDone) head.appendChild(reviewDone());
-      else {
-        const openBtn = mButton('Write weekly review', '', function () { toggle(true); });
-        openBtn.setAttribute('aria-expanded', 'false');
-        const slot = mk('div', 'section-block hidden');
-        const toggle = function (show) {
-          slot.classList.toggle('hidden', !show);
-          openBtn.setAttribute('aria-expanded', String(show));
-          (show ? el('rev-well') : openBtn).focus();
-        };
-        slot.appendChild(mReviewForm(function () {
-          showToast('Review saved.');
-          slot.remove();
-          openBtn.replaceWith(reviewDone());
-        }, function () { toggle(false); }));
-        head.appendChild(openBtn);
-        main.appendChild(slot);
-      }
-
-      if (!first.todayDone) {
-        const sec = mSection(main, "Today's entry, " + mDate(today, { year: undefined }));
-        sec.appendChild(mJournalForm(function () {
-          showToast('Journal saved.');
-          sec.remove();
-          go(thisMonth);
-        }));
-      }
-
-      // Only the history changes month, so a draft above it is never lost
-      const hist = mSection(main);
-      const bar = mk('div', 'view-head');
-      const title = mk('h2', 'section-title'); title.style.margin = '0';
-      title.setAttribute('aria-live', 'polite');
-      const btns = mk('div', 'actions-row');
-      const prev = mButton('Previous', '', function () { go(shiftMonth(month, -1)); }, 'prev');
-      prev.setAttribute('aria-label', 'Previous month');
-      const next = mButton('Next', '', function () { go(shiftMonth(month, 1)); });
-      next.appendChild(icon('next'));
-      next.setAttribute('aria-label', 'Next month');
-      btns.appendChild(prev); btns.appendChild(next);
-      bar.appendChild(title); bar.appendChild(btns);
-      const list = mk('div', 'list-stack');
-      hist.appendChild(bar); hist.appendChild(list);
-      let month = thisMonth;
-
-      function show(d) {
-        month = String(d.monthKey || thisMonth);
-        setText(title, d.monthName || mMonth(month));
-        prev.disabled = false;
-        next.disabled = month >= thisMonth;
-        list.textContent = '';
-        const entries = d.entries || [];
-        if (!entries.length) {
-          mEmpty(list, month === thisMonth ? 'No entries yet this month. Your first one will appear here after you save it.' : 'You did not write any entries in this month.');
-          return;
-        }
-        list.appendChild(mk('p', 'field-hint num', entries.length + (entries.length === 1 ? ' entry' : ' entries')));
-        entries.forEach(function (e) { list.appendChild(mEntry(e, today)); });
-      }
-      function go(key) {
-        prev.disabled = next.disabled = true;
-        setText(title, 'Loading ' + mMonth(key) + '...');
-        callApi('getJournal', [App.token, key], show, function (err) {
-          month = key;
-          setText(title, mMonth(key));
-          prev.disabled = false;
-          next.disabled = key >= thisMonth;
-          renderErrorRetry(list, err.message, function () { go(key); });
-        });
-      }
-      show(first);
-    }, function (err) {
-      renderErrorRetry(main, err.message, function () { openMemberTab('journal'); });
-    });
-  }
-
-  /* ---- Learn ---- */
-
-  function mLessonCard(l) {
-    const card = mk('article', 'list-row-col');
-    card.appendChild(mk('h2', 'm-title', l.title));
-    if (l.body) card.appendChild(mk('p', 'm-text', l.body));
-    if (l.link) card.appendChild(mLink(l.link, 'Open lesson'));
-    if (l.completed) {
-      card.appendChild(mBadge('Completed', 'check', 'solid'));
-      return card;
-    }
-    const det = mk('details', 'm-finish');
-    const sum = mk('summary');
-    sum.appendChild(icon('next'));
-    sum.appendChild(mk('span', '', 'Finish this lesson'));
-    const form = mk('form');
-    const ta = mTextField(form, 'les-' + l.id, 'Your takeaway', 30);
-    mSubmit(form, {
-      label: 'Mark complete', busy: 'Saving...', fn: 'completeLesson',
-      check: ta.problem,
-      args: function () { return [l.id, ta.input.value]; },
-      done: function () {
-        showToast('Lesson completed.');
-        card.replaceWith(mLessonCard(Object.assign({}, l, { completed: true })));
-      }
-    });
-    det.appendChild(sum); det.appendChild(form);
-    card.appendChild(det);
-    return card;
-  }
-
-  function mSessionCard(s) {
-    const words = { live: ['Live now', 'activity', 'solid'], upcoming: ['Upcoming', 'audit', ''], ended: ['Ended', 'lock', 'quiet'], attended: ['Attended', 'check', 'solid'] };
-    const w = words[s.state] || words.upcoming;
-    const card = mk('article', 'list-row-col');
-    card.appendChild(mBadge(w[0], w[1], w[2]));
-    card.appendChild(mk('h2', 'm-title', s.title));
-    card.appendChild(mk('p', 'field-hint num', mSessionTime(s.startsAt, s.endsAt)));
-    if (s.body) card.appendChild(mk('p', 'm-text', s.body));
-    if (s.link) card.appendChild(mLink(s.link, s.state === 'ended' ? 'Open session link' : 'Join session'));
-    if (s.state === 'live') {
-      const form = mk('form');
-      form.style.width = '100%';
-      const code = addField(form, 'ses-' + s.id, 'Attendance code', '', 'Enter code');
-      code.autocomplete = 'off';
-      mSubmit(form, {
-        label: 'Mark attendance', busy: 'Marking...', fn: 'markAttendance',
-        check: function () { return code.value.trim() ? null : ['Enter the code shared in the session.', code]; },
-        args: function () { return [s.id, code.value]; },
-        done: function () {
-          showToast('Attendance marked.');
-          card.replaceWith(mSessionCard(Object.assign({}, s, { state: 'attended' })));
-        }
-      });
-      card.appendChild(form);
-    }
-    return card;
-  }
-
-  function loadLearn(main) {
-    callApi('getLearning', [App.token], function (d) {
-      const lessons = d.lessons || [];
-      const order = { live: 0, upcoming: 1 };
-      const rank = function (s) { return s.state in order ? order[s.state] : 2; };
-      const sessions = (d.sessions || []).slice().sort(function (a, b) {
-        const cmp = String(a.startsAt || '').localeCompare(String(b.startsAt || ''));
-        return rank(a) - rank(b) || (rank(a) === 2 ? -cmp : cmp); // past sessions newest first
-      });
-      main.textContent = '';
-      const head = mHead(main, 'Learn');
-      const pLessons = mk('div', 'm-stack');
-      const pSessions = mk('div', 'm-stack hidden');
-      const live = sessions.some(function (s) { return s.state === 'live'; });
-      head.appendChild(segmented('Show', [['lessons', 'Lessons'], ['sessions', live ? 'Live sessions (on now)' : 'Live sessions']], 'lessons', function (v) {
-        pLessons.classList.toggle('hidden', v !== 'lessons');
-        pSessions.classList.toggle('hidden', v !== 'sessions');
-      }));
-      if (!lessons.length) mEmpty(pLessons, 'No lessons published yet. New lessons will appear here.');
-      lessons.forEach(function (l) { pLessons.appendChild(mLessonCard(l)); });
-      if (!sessions.length) mEmpty(pSessions, 'No live sessions scheduled yet. Dates and join links will appear here.');
-      sessions.forEach(function (s) { pSessions.appendChild(mSessionCard(s)); });
-      main.appendChild(pLessons); main.appendChild(pSessions);
-    }, function (err) {
-      renderErrorRetry(main, err.message, function () { openMemberTab('learn'); });
-    });
   }
 
   /* ---- Rewards ---- */

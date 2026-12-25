@@ -81,38 +81,22 @@
   const item = function (id, kind, itemTitle, extra) {
     return Object.assign({
       id: id, kind: kind, title: itemTitle, body: 'Clearly fake preview text for this ' + kind + '.', link: 'https://example.com',
-      imageId: '', startsAt: '', endsAt: '', published: true, pinned: false, createdAt: '2026-12-0' + (1 + id.length % 8) + 'T10:00:00+05:30'
+      imageId: '', published: true, pinned: false, createdAt: '2026-12-0' + (1 + id.length % 8) + 'T10:00:00+05:30'
     }, extra);
   };
   const content = isEmpty ? [] : [
-    item('l-1', 'lesson', title('FAKE Lesson: Risk 0.5% per trade')),
-    item('l-2', 'lesson', 'FAKE Lesson: Reading the daily close', { link: '' }),
-    item('l-3', 'lesson', 'FAKE Lesson: Draft, not published', { published: false }),
-    item('s-1', 'session', title('FAKE Session: Weekly tape reading'), { startsAt: '2026-12-16T10:00:00+05:30', endsAt: '2026-12-16T23:59:00+05:30' }),
-    item('s-2', 'session', 'FAKE Session: Year-end review', { startsAt: '2026-12-22T19:00:00+05:30', endsAt: '2026-12-22T20:00:00+05:30' }),
-    item('s-3', 'session', 'FAKE Session: Journal clinic', { startsAt: '2026-12-08T19:00:00+05:30', endsAt: '2026-12-08T20:00:00+05:30' }),
     item('a-1', 'announcement', title('FAKE Announcement: Holiday trading hours'), { pinned: true, imageId: 'fake-img-1' }),
-    item('a-2', 'announcement', 'FAKE Announcement: New lesson added', { createdAt: '2026-12-11T10:00:00+05:30' }),
+    item('a-2', 'announcement', 'FAKE Announcement: New rewards added', { createdAt: '2026-12-11T10:00:00+05:30' }),
     item('a-3', 'announcement', 'FAKE Announcement: Draft, not published', { published: false }),
     item('b-1', 'bonus', 'FAKE December Discipline Giveaway', { pinned: true })
   ].concat(Array.from({ length: isStress ? 24 : 0 }, function (_, i) { return item('ax-' + i, 'announcement', LONG); }));
-  const completed = {};
 
-  // Journal: date -> entry. Weekdays traded or logged as no trade, with some gaps; the last 12 days before today are complete.
-  const journal = {};
+  // Days with lots before this month; this month's come from dailyLots.
+  const traded = {};
   if (!isEmpty) {
-    for (let back = 1; back <= 90; back++) {
-      if (back > 12 && (back % 9 === 0 || back % 11 === 0 || back === 13)) continue;
-      const date = addDays(TODAY, -back);
-      const traded = back % 4 !== 0;
-      journal[date] = {
-        id: 'j-' + back, localDate: date, traded: traded, setupOrReason: isStress ? LONG : 'FAKE setup: waited for the candle to close at the level.',
-        riskPercent: traded ? '0.5' : '', followedPlan: back % 5 !== 0, learned: 'FAKE Waiting for candle close prevented early entry.',
-        createdAt: date + 'T21:00:00+05:30'
-      };
-    }
+    for (let back = DAY; back <= 90; back++) if (back % 9 && back % 11) traded[addDays(TODAY, -back)] = true;
+    dailyLots.forEach(function (lots, i) { if (lots > 0) traded[MONTH + '-' + String(i + 1).padStart(2, '0')] = true; });
   }
-  let weekReviewDone = false;
 
   const audit = isEmpty ? [] : Array.from({ length: 60 }, function (_, i) {
     const row = [['UPDATE_CLAIM', 'c-4'], ['IMPORT_LOTS', 'p-1'], ['PUBLISH_CONTENT', 'a-1']][i % 3];
@@ -159,15 +143,15 @@
     const start = addDays(TODAY, -79); // a Monday; today is a Wednesday, so the last 4 of the 84 days are still to come
     const days = Array.from({ length: 84 }, function (_, i) {
       const date = addDays(start, i);
-      return { date: date, status: date > TODAY ? 'future' : (journal[date] ? (journal[date].traded ? 'traded' : 'no-trade') : 'none') };
+      return { date: date, status: date > TODAY ? 'future' : (traded[date] ? 'traded' : 'none') };
     });
     let streak = 0;
     for (let k = 0; ; k++) {
-      if (journal[addDays(TODAY, -k)]) streak++;
-      else if (k > 0) break;
+      const date = addDays(TODAY, -k);
+      if (traded[date]) streak++;
+      else if (k > 0 && new Date(date).getUTCDay() % 6) break;
     }
-    const logged = Object.keys(journal).filter(function (d) { return d.slice(0, 7) === MONTH; }).length;
-    return { days: days, pct: Math.round(logged / DAY * 100), streak: streak };
+    return { days: days, month: Object.keys(traded).filter(function (d) { return d.slice(0, 7) === MONTH; }).length, streak: streak };
   }
   function imageUrl(c) { return c.imageId ? fakeImage('FAKE IMAGE') : ''; }
   function published(kind) {
@@ -217,46 +201,14 @@
         },
         monthKey: MONTH, monthName: 'December 2026', monthPoints: points, lifetimePoints: lifetime, daysLeft: daysLeft,
         nextMilestoneText: next ? next.remaining + ' lots to ' + next.title + '. ' + daysLeft + ' days left.' : 'All milestones reached this month.',
-        todayJournalDone: Boolean(journal[TODAY]), series: getSeries(),
-        consistencyDays: con.days, consistencyPct: con.pct, currentStreak: con.streak, milestones: ms,
+        series: getSeries(),
+        consistencyDays: con.days, daysTraded: con.month, currentStreak: con.streak, milestones: ms,
         activeBonuses: published('bonus').map(function (c) {
           return { id: c.id, title: c.title, body: c.body, link: c.link, imageUrl: imageUrl(c), pinned: c.pinned };
         }),
         latestAnnouncement: latest ? { id: latest.id, title: latest.title, pinned: latest.pinned, createdAt: latest.createdAt } : null
       };
     },
-    getJournal: function (_, monthKey) {
-      const mk = monthKey || MONTH, p = mk.split('-').map(Number);
-      return {
-        monthKey: mk, monthName: new Date(Date.UTC(p[0], p[1] - 1, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }),
-        today: TODAY, weekKey: addDays(TODAY, -2), todayDone: Boolean(journal[TODAY]), weekReviewDone: weekReviewDone,
-        entries: Object.keys(journal).filter(function (d) { return d.slice(0, 7) === mk; }).sort().reverse().map(function (d) { return journal[d]; })
-      };
-    },
-    submitJournal: function (_, e) {
-      if (journal[TODAY]) return fail('DUPLICATE', "Today's journal is already saved.");
-      const id = newId('j');
-      journal[TODAY] = Object.assign({}, e, { id: id, localDate: TODAY, createdAt: NOW });
-      return { id: id };
-    },
-    submitReview: function () {
-      if (weekReviewDone) return fail('DUPLICATE', "This week's review is already saved.");
-      weekReviewDone = true;
-      return { id: newId('r') };
-    },
-    getLearning: function () {
-      return {
-        lessons: published('lesson').map(function (c) {
-          return { id: c.id, title: c.title, body: c.body, link: c.link, completed: Boolean(completed[c.id]) };
-        }),
-        sessions: published('session').map(function (c) {
-          const state = completed[c.id] ? 'attended' : NOW > c.endsAt ? 'ended' : NOW >= c.startsAt ? 'live' : 'upcoming';
-          return { id: c.id, title: c.title, body: c.body, link: c.link, startsAt: c.startsAt, endsAt: c.endsAt, state: state };
-        })
-      };
-    },
-    completeLesson: function (_, id) { completed[id] = true; return {}; },
-    markAttendance: function (_, id) { completed[id] = true; return {}; },
     getRewards: function () {
       return {
         currentMonthKey: MONTH, prevMonthKey: '2026-11', prevClaimDeadline: '2026-12-07',
@@ -302,7 +254,7 @@
       return {
         activeMembers: members.filter(function (m) { return m.status === 'active' && m.verified; }).length,
         pendingClaims: claims.filter(function (c) { return c.status === 'pending'; }).length,
-        todayJournals: isEmpty ? 0 : 42, emailQuotaLeft: 1490, emailSendFailures: isEmpty ? 0 : 1,
+        emailQuotaLeft: 1490, emailSendFailures: isEmpty ? 0 : 1,
         lastVerificationAt: isEmpty ? '' : '2026-12-13T09:00:00+05:30', lastLotsAt: isEmpty ? '' : '2026-12-16T08:30:00+05:30',
         warnings: isEmpty ? ['No daily verification file has been uploaded yet.', 'No lots data has been uploaded yet.'] : ['Daily verification is more than 2 days old.']
       };
@@ -364,12 +316,10 @@
       if (!String(it.title || '').trim()) return fail('INVALID_TITLE', 'Title is required.');
       const cur = findIn(content, it.id);
       if (it.id && !cur) return fail('NOT_FOUND', 'Content item not found.');
-      const time = function (v) { return /T\d{2}:\d{2}$/.test(v || '') ? v + ':00+05:30' : (v || ''); };
       const next = {
         title: it.title, body: it.body || '', link: it.link || '', imageId: it.imageId || '',
-        startsAt: time(it.startsAt), endsAt: time(it.endsAt), pinned: Boolean(it.pinned)
+        pinned: Boolean(it.pinned)
       };
-      if (it.kind === 'session' && (!next.startsAt || !next.endsAt || next.endsAt <= next.startsAt)) return fail('INVALID_TIME', 'A live session needs a start and a later end time.');
       if (it.published !== undefined || !cur) next.published = Boolean(it.published);
       if (cur) Object.assign(cur, next);
       else content.push(Object.assign({ id: newId('ct'), kind: it.kind, createdAt: NOW }, next));

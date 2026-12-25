@@ -39,7 +39,6 @@
   .c-cell::before { content: ''; position: absolute; inset: 2px; border-radius: 5px; }
   .c-cell:focus-visible { outline-offset: 0; z-index: 2; }
   .c-traded::before { background: var(--wine); }
-  .c-no-trade::before { border: 1.5px solid var(--rose); background: repeating-linear-gradient(135deg, var(--rose) 0 2px, transparent 2px 5px); }
   .c-none::before { border: 1px solid var(--mute); }
   .c-future { cursor: default; }
   .c-today::before { inset: 4px; border-radius: 4px; outline: 2px solid var(--ink); outline-offset: 1px; }
@@ -430,18 +429,18 @@
     return to === undefined || to < 0 || to > last ? i : to;
   }
 
-  function renderConsistencyGrid(container, days, consistencyPct, currentStreak) {
+  function renderConsistencyGrid(container, days, daysTraded, currentStreak) {
     container.textContent = '';
     const card = mk('div', 'card');
     card.appendChild(mk('h2', 'section-title', 'Consistency'));
     container.appendChild(card);
     if (!days || !days.length) {
-      card.appendChild(mk('p', 'state-box', 'Save a journal entry to start your 12-week record.'));
+      card.appendChild(mk('p', 'state-box', 'Your 12-week record starts with your first traded lots.'));
       return;
     }
 
-    const NAMES = { traded: 'Traded', 'no-trade': 'No trade logged', none: 'No entry' };
-    const counts = { traded: 0, 'no-trade': 0, none: 0 };
+    const NAMES = { traded: 'Traded', none: 'No lots' };
+    const counts = { traded: 0, none: 0 };
     let last = 0;
     days.forEach(function (d, i) { if (d.status !== 'future') { counts[d.status]++; last = i; } });
     const say = function (i) {
@@ -450,8 +449,8 @@
 
     const wrap = mk('div', 'c-consist');
     const stats = mk('div', 'c-stats');
-    const pct = Number(consistencyPct) || 0, streak = Number(currentStreak) || 0;
-    [['Days logged this month', pct, '%'], ['Current streak', streak, streak === 1 ? ' day' : ' days']].forEach(function (s) {
+    const month = Number(daysTraded) || 0, streak = Number(currentStreak) || 0;
+    [['Traded this month', month, month === 1 ? ' day' : ' days'], ['Current streak', streak, streak === 1 ? ' day' : ' days']].forEach(function (s) {
       const box = mk('div');
       box.appendChild(mk('span', 'desk-metric-label', s[0]));
       countUp(box.appendChild(mk('span', 'desk-metric-val num')), s[1], s[2]);
@@ -462,8 +461,8 @@
     const board = mk('div', 'c-board');
     const grid = mk('div', 'c-cal');
     grid.setAttribute('role', 'grid');
-    grid.setAttribute('aria-label', 'Last 12 weeks: ' + counts.traded + ' days traded, ' + counts['no-trade'] + ' days with no trade logged, ' +
-      counts.none + ' days with no entry. Use the arrow keys to read each day.');
+    grid.setAttribute('aria-label', 'Last 12 weeks: ' + counts.traded + ' days traded, ' +
+      counts.none + ' days with no lots. Use the arrow keys to read each day.');
     cMonthCols(days).forEach(function (m) {
       const n = mk('span', 'c-month', m.name);
       n.style.gridColumn = String(m.col + 2);

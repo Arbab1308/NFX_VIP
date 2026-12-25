@@ -3,8 +3,6 @@ const TZ_ = 'Asia/Kolkata';
 const SCHEMA_ = {
   Members: ['member_id', 'email', 'mt5_id', 'name', 'telegram_username', 'status', 'leaderboard_opt_in', 'verified', 'verified_at', 'created_at', 'updated_at', 'phone', 'broker'],
   Sessions: ['token_hash', 'member_id', 'role', 'email', 'mt5_id', 'expires_at', 'created_at'],
-  Journal: ['id', 'member_id', 'local_date', 'traded', 'setup_or_reason', 'risk_percent', 'followed_plan', 'learned', 'created_at'],
-  Reviews: ['id', 'member_id', 'week_key', 'went_well', 'to_improve', 'created_at'],
   Activity: ['id', 'member_id', 'type', 'ref_id', 'points', 'local_date', 'month_key', 'created_at', 'revoked_at', 'revoked_by', 'revoke_reason'],
   Content: ['id', 'kind', 'title', 'body', 'link', 'image_id', 'starts_at', 'ends_at', 'code_hash', 'published', 'pinned', 'created_at', 'updated_at'],
   Milestones: ['id', 'points_required', 'title', 'description', 'active', 'sort'],
@@ -59,18 +57,6 @@ function istDate_(d) {
 
 function istMonth_(d) {
   return Utilities.formatDate(d || new Date(), TZ_, 'yyyy-MM');
-}
-
-function istWeekKey_(d) {
-  // Monday-to-Sunday week key in Asia/Kolkata: YYYY-MM-DD of that Monday
-  const date = d || new Date();
-  const ymd = istDate_(date);
-  const parts = ymd.split('-');
-  const utc = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
-  const day = utc.getUTCDay(); // 0=Sun..6=Sat
-  const diff = day === 0 ? -6 : 1 - day;
-  utc.setUTCDate(utc.getUTCDate() + diff);
-  return utc.toISOString().slice(0, 10);
 }
 
 function sha256_(text) {

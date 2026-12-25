@@ -1,6 +1,6 @@
 ---
 name: nfx-portal
-description: Working guide for the NFX | VIP 2.0 member and admin portal in this repo (Google Apps Script, Sheets, Drive). Use for any change, bug, test, design, review or deploy involving login codes, lots, rewards, claims, approvals, journal, consistency graph, leaderboard, imports, the admin panel, or files in src/, preview/ and tests/.
+description: Working guide for the NFX | VIP 2.0 member and admin portal in this repo (Google Apps Script, Sheets, Drive). Use for any change, bug, test, design, review or deploy involving login codes, lots, rewards, claims, approvals, consistency graph, leaderboard, imports, the admin panel, or files in src/, preview/ and tests/.
 ---
 
 # NFX | VIP 2.0 portal

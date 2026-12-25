@@ -163,10 +163,6 @@ test('IST month edge at 23:59 and 00:00 + Mon/Sun week edge', () => {
   // 2027-01-01 00:00 IST = 2026-12-31T18:30:00Z
   assert.equal(ctx.istDate_(new Date('2026-12-31T18:30:00Z')), '2027-01-01');
   assert.equal(ctx.istMonth_(new Date('2026-12-31T18:30:00Z')), '2027-01');
-  // Sunday 2026-12-13 belongs to week starting Monday 2026-12-07
-  assert.equal(ctx.istWeekKey_(new Date('2026-12-13T10:00:00Z')), '2026-12-07');
-  // Monday 2026-12-14 starts new week 2026-12-14
-  assert.equal(ctx.istWeekKey_(new Date('2026-12-14T10:00:00Z')), '2026-12-14');
 });
 
 test('OTP expiry, 6th wrong try, pending isolation, and admin-only purpose', () => {
@@ -195,26 +191,11 @@ test('OTP expiry, 6th wrong try, pending isolation, and admin-only purpose', () 
   assert.equal(ctx.verifyOtp('admin@nitishfx.com', realCode).code, 'OTP_EXPIRED');
 });
 
-test('duplicate journal blocked and removed MT5 ID loses access immediately', () => {
+test('removed MT5 ID loses access immediately', () => {
   const ctx = createGasContext();
   ctx.requestOtp('admin@nitishfx.com', '9990001');
   const code = ctx.sentEmails.pop().body.match(/\d{6,8}/)[0];
   const tok = ctx.verifyOtp('admin@nitishfx.com', code).data.token;
-
-  const entry = {
-    traded: false,
-    setupOrReason: 'No valid setup appeared during London or New York session.',
-    followedPlan: true,
-    learned: 'Patience saved capital on a choppy range day.'
-  };
-  const r1 = ctx.submitJournal(tok, entry);
-  assert.equal(r1.ok, true);
-  // Journals never add lots: rewards come only from lots traded
-  assert.equal(ctx.getHome(tok).data.monthPoints, 0);
-
-  const r2 = ctx.submitJournal(tok, entry);
-  assert.equal(r2.ok, false);
-  assert.equal(r2.code, 'DUPLICATE');
 
   // Claim below threshold fails
   const c1 = ctx.claimReward(tok, '2026-12', 'm-100');
@@ -511,13 +492,6 @@ test('lots drive rewards: CSV upload, re-upload replaces, claim, leaderboard, ma
   ctx.adminRevokeActivity(aTok, adj.id, 'Undo');
   assert.equal(ctx.getHome(mTok).data.monthPoints, 100.25);
 
-  // Lesson completion gives no lots
-  const les = ctx.adminSaveContent(aTok, { kind: 'lesson', title: 'Risk 101', body: 'b', link: 'https://example.com', published: true });
-  assert.equal(les.ok, true);
-  const lessonId = ctx.readTab_('Content').find(c => c.kind === 'lesson').id;
-  assert.equal(ctx.completeLesson(mTok, lessonId, 'Never risk more than one percent on a single trade.').ok, true);
-  assert.equal(ctx.getHome(mTok).data.monthPoints, 100.25);
-
   // CRM webhook: wrong secret refused, valid rows upserted
   ctx.ContentService = { createTextOutput: (t) => ({ text: t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } };
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'Code.js'), 'utf8'), ctx);
@@ -608,30 +582,25 @@ test('one-month lots timeline: 499.99 is not 500, count resets on the 1st, claim
   assert.equal(ctx.claimReward(member, '2026-12', 'trip').ok, true);
 });
 
-test('content: edit can publish, session times are validated and stored as IST, images use the thumbnail link', () => {
+test('content: edit can publish, only announcements and bonuses are accepted, images use the thumbnail link', () => {
   const ctx = createGasContext();
   const { admin } = login(ctx);
-  const base = { kind: 'session', title: 'Live', startsAt: '2026-12-20T19:00', endsAt: '2026-12-20T14:30:00Z' };
-  const id = ctx.adminSaveContent(admin, base).data.id;
-  let row = ctx.adminListContent(admin, 'session').data.items[0];
-  assert.equal(row.startsAt, '2026-12-20T19:00:00+05:30');
-  assert.equal(row.endsAt, '2026-12-20T20:00:00+05:30');
+  const id = ctx.adminSaveContent(admin, { kind: 'bonus', title: 'Gift' }).data.id;
+  let row = ctx.adminListContent(admin, 'bonus').data.items[0];
   assert.equal(row.published, false);
   assert.equal(row.imageUrl, '');
 
-  // Stored values are accepted back; published changes only when supplied
-  const edit = { id, kind: 'session', title: 'Live', startsAt: row.startsAt, endsAt: row.endsAt, imageId: 'img1' };
+  // published changes only when supplied
+  const edit = { id, kind: 'bonus', title: 'Gift', imageId: 'img1' };
   assert.equal(ctx.adminSaveContent(admin, { ...edit, published: true }).ok, true);
   assert.equal(ctx.adminSaveContent(admin, edit).ok, true);
-  row = ctx.adminListContent(admin, 'session').data.items[0];
+  row = ctx.adminListContent(admin, 'bonus').data.items[0];
   assert.equal(row.published, true);
   assert.equal(row.imageUrl, 'https://drive.google.com/thumbnail?id=img1&sz=w1600');
   ctx.adminSaveContent(admin, { ...edit, published: false });
-  assert.equal(ctx.adminListContent(admin, 'session').data.items[0].published, false);
+  assert.equal(ctx.adminListContent(admin, 'bonus').data.items[0].published, false);
 
-  [{ startsAt: '' }, { endsAt: '' }, { endsAt: base.startsAt }, { startsAt: '2026-02-31T10:00' }, { startsAt: 'tomorrow' }, { endsAt: '2026-12-20T20:00:00' }]
-    .forEach(bad => assert.equal(ctx.adminSaveContent(admin, { ...base, ...bad }).code, 'INVALID_TIME', JSON.stringify(bad)));
-  assert.equal(ctx.adminSaveContent(admin, { kind: 'bonus', title: 'No times' }).ok, true);
+  ['lesson', 'session'].forEach(kind => assert.equal(ctx.adminSaveContent(admin, { kind, title: 'Old' }).code, 'INVALID_KIND'));
 });
 
 test('member import: missing columns and blank cells keep values, even if blocked after preview', () => {
@@ -833,10 +802,9 @@ test('a disabled reward stays disabled when the sheet returns text and rules are
   assert.equal(ctx.adminGetRules(admin).data.milestones[0].active, false);
 });
 
-test('consistency: 84 days from a Monday, streak and month share at week and month edges', () => {
+test('consistency: 84 days from a Monday, days traded and a streak that weekends do not break', () => {
   const ctx = createGasContext();
-  const { member, memberId } = login(ctx);
-  const log = (date, traded) => ctx.appendRow_('Journal', { id: date, member_id: memberId, local_date: date, traded });
+  const { member } = login(ctx);
   const homeAt = (t) => { ctx.setNowMs(ist(t)); return ctx.getHome(member).data; };
   const check = (h, first, last, future) => {
     assert.equal(h.consistencyDays.length, 84);
@@ -845,38 +813,31 @@ test('consistency: 84 days from a Monday, streak and month share at week and mon
     assert.equal(new Date(first + 'T00:00:00Z').getUTCDay(), 1);
     assert.equal(h.consistencyDays.filter(d => d.status === 'future').length, future);
   };
-  log('2026-11-30', true); log('2026-12-11', true); log('2026-12-12', false); log('2026-12-13', true);
+  addLots(ctx, '2026-11-30', 2); addLots(ctx, '2026-12-10', 1); addLots(ctx, '2026-12-11', 3); addLots(ctx, '2026-12-09', 0);
+  ctx.appendRow_('Lots', { id: 'other', mt5_id: '100001', trade_date: '2026-12-09', month_key: '2026-12', lots: 5 });
 
-  // Sunday 23:59 IST: last cell is today
+  // Sunday 23:59 IST: last cell is today. A 0-lot day and another account's lots are not days traded
   let h = homeAt('2026-12-13T23:59:00');
   check(h, '2026-09-21', '2026-12-13', 0);
-  assert.equal(h.consistencyDays.slice(-3).map(d => d.status).join(), 'traded,no-trade,traded');
-  assert.equal(h.currentStreak, 3);
-  assert.equal(h.consistencyPct, 23); // 3 of 13
+  assert.equal(h.consistencyDays.slice(-5).map(d => d.status).join(), 'none,traded,traded,none,none');
+  assert.equal(h.currentStreak, 2);
+  assert.equal(h.daysTraded, 2);
 
-  // Monday 00:00 IST: new column, today open does not break the streak
+  // Monday 00:00 IST: new column, neither the weekend nor today breaks the streak
   h = homeAt('2026-12-14T00:00:00');
   check(h, '2026-09-28', '2026-12-20', 6);
-  assert.equal(h.consistencyDays[77].status, 'none');
-  assert.equal(h.currentStreak, 3);
+  assert.equal(h.currentStreak, 2);
   // Tuesday: Monday missed, streak over
   assert.equal(homeAt('2026-12-15T09:00:00').currentStreak, 0);
 
-  // Month edge: streak crosses it, month share starts again
+  // Month edge: streak crosses it, the month count starts again
   h = homeAt('2026-12-01T00:00:00');
   assert.equal(h.currentStreak, 1);
-  assert.equal(h.consistencyPct, 0);
-  log('2026-12-01', true);
+  assert.equal(h.daysTraded, 0);
+  addLots(ctx, '2026-12-01', 4);
   h = homeAt('2026-12-01T12:00:00');
   assert.equal(h.currentStreak, 2);
-  assert.equal(h.consistencyPct, 100);
-
-  // Streaks longer than a year are not cut off
-  const start = Date.UTC(2025, 6, 1);
-  ctx.writeTab_('Journal', Array.from({ length: 400 }, (_, i) => ({
-    id: i, member_id: memberId, local_date: new Date(start + i * 86400000).toISOString().slice(0, 10), traded: true
-  })));
-  assert.equal(homeAt('2026-08-04T12:00:00').currentStreak, 400);
+  assert.equal(h.daysTraded, 1);
 });
 
 test('daily series: 0 for quiet days, null after today, negative adjustments lower the total', () => {
